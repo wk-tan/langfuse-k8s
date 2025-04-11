@@ -1,0 +1,6 @@
+name: human_annotation
+runtime:
+  name: python
+  options:
+    toolchain: poetry
+description: Provision services for human annotation UI

@@ -1,0 +1,44 @@
+config:
+  gcp:project: data-sandbox-warehouse
+  input:resource:
+    service_account:
+      account_id: cloud-run-human-annotation
+      description: Service account for human annotation dash app
+      display_name: cloud-run-human-annotation
+      name: cloud-run-human-annotation
+      roles:
+        - roles/logging.logWriter
+        - roles/secretmanager.secretAccessor
+    artifact_registry:
+      cleanup_policy_dry_run: false
+      cleanup_policies:
+        - action: DELETE
+          id: delete-prerelease
+          condition:
+            older_than: 2592000s
+        - action: KEEP
+          id: keep-minimum-versions
+          most_recent_versions:
+            keep_count: 10
+      description: A Cloud Run service that host prompt output human annotation UI.
+      format: DOCKER
+      locations:
+        - asia-southeast1
+      repository_id: human-annotation
+    docker_image:
+      name: human-annotation
+      source_path: Dockerfile
+      locations:
+        - asia-southeast1
+    cloud_run_service:
+      name: human-annotation
+      description: "Generate dashboard summarization."
+      runtime: python311
+      available_memory_mb: 256
+      timeout: 300
+      locations:
+        - asia-southeast1
+  input:environment: sandbox
+  label:owner: data-engineering
+  label:epic: looker
+  label:component: pipeline

@@ -1,0 +1,86 @@
+name: Sandbox Deploy
+run-name: Deploy to sandbox
+
+on:
+  pull_request:
+    types: [labeled]
+
+jobs:
+  build-deploy-projects:
+    if: ${{ github.event.label.name == 'sandbox deploy' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment: sandbox
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    outputs:
+      version: ${{ steps.configure_version_tag.outputs.VERSION }}
+    strategy:
+      matrix:
+        resource: [human_annotation]
+    steps:
+      - name: "Check out GitHub repository"
+        uses: actions/checkout@v4
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.11
+
+      - name: "Set up Poetry"
+        uses: abatilo/actions-poetry@v2.3.0
+        with:
+          poetry-version: 1.8.2
+
+      - name: "Configure version tag"
+        id: configure_version_tag
+        run: |
+          TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)  
+          BRANCH=${GITHUB_REF_NAME//[\/-]/_}  
+          VERSION=${BRANCH}-${TIMESTAMP}  
+          
+          echo "VERSION $VERSION"
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: "Authenticate Google Cloud"
+        uses: "google-github-actions/auth@v2"
+        with:
+          token_format: "access_token"
+          workload_identity_provider: "projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/gha-${{ vars.ENVIRONMENT }}/providers/pulsifi-github-${{ vars.ENVIRONMENT }}"
+          service_account: "github-actions@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
+
+      - name: "Authenticate Google Artifact Registry"
+        run: |
+          gcloud auth configure-docker asia-southeast1-docker.pkg.dev
+
+      - name: "Update Pulumi"
+        uses: pulumi/actions@v6
+        with:
+          pulumi-version: 3.137.0
+
+      - name: "Initialize Pulumi components: ${{ matrix.resource }}"
+        working-directory: ./projects/${{ matrix.resource }}
+        run: |
+            cd pulumi && pulumi install
+
+      - name: "Provision project: ${{ matrix.resource }}"
+        uses: pulumi/actions@v6
+        env:
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ steps.configure_version_tag.outputs.VERSION }}
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}/${{ matrix.resource }}
+          work-dir: ./projects/${{ matrix.resource }}/pulumi
+          stack-name: organization/${{ matrix.resource }}/${{ vars.ENVIRONMENT }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }
