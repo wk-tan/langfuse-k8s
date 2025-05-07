@@ -19,7 +19,7 @@ jobs:
       version: ${{ steps.configure_version_tag.outputs.VERSION }}
     strategy:
       matrix:
-        resource: [human_annotation]
+        resource: []
     steps:
       - name: "Check out GitHub repository"
         uses: actions/checkout@v4
