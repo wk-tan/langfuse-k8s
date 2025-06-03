@@ -1,0 +1,6 @@
+name: langfuse-infra
+runtime:
+  name: python
+  options:
+    toolchain: poetry
+description: Host Langfuse on GCP with resources, such as PostgreSQL, VPC, GKE, load balancer and Google-managed SSL certificates.

@@ -1,0 +1,55 @@
+name: Semantic Release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "**/pyproject.toml"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: "Check out GitHub repository"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.11
+
+      - name: "Set up Poetry"
+        uses: abatilo/actions-poetry@v4
+        with:
+          poetry-version: 2.1.1
+
+      - name: "Load cached .venv"
+        id: cached-poetry-dependencies
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: release-venv-${{ runner.os }}-${{ hashFiles('**/poetry.lock') }}
+
+      - name: "Install dependencies"
+        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
+        run: poetry install --only=release
+
+      - name: "Activate virtualenv"
+        run: |
+          source .venv/bin/activate
+          echo "$VIRTUAL_ENV/bin" >> $GITHUB_PATH
+
+      - name: "Semantic release"
+        env:
+          GH_TOKEN: ${{ secrets.DATA_ADMIN_GITHUB_PAT }}
+        run: |
+          python update_version.py --version=$(semantic-release --noop version --print)
+          semantic-release version
+          semantic-release publish

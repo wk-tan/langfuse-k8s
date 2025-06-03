@@ -1,0 +1,153 @@
+config:
+  gcp:project: data-sandbox-warehouse
+  input:resource:
+    network:
+      name: langfuse-network
+    subnetwork:
+      name: langfuse-subnetwork
+      region: asia-southeast1
+    sql_instance:
+      name: langfuse-postgresql
+    gke_cluster:
+      name: langfuse-cluster
+      deletion_protection: false
+      initial_node_count: 3
+      machine_type: e2-standard-2
+      node_locations:
+        - asia-southeast1-a
+        - asia-southeast1-b
+      secret_manager_config:
+        enabled: true
+      workload_identity_config:
+        workload_pool: "data-sandbox-warehouse.svc.id.goog"
+      locations:
+        - asia-southeast1
+      config_path: config/kubeconfig.yaml
+      namespace:
+        name: langfuse-cloud
+        secret_binding:
+          name: LANGFUSE_GCS_CREDENTIALS
+          role: roles/secretmanager.secretAccessor
+          ksa_name: langfuse
+        secret_provider_class:
+          api_version: secrets-store.csi.x-k8s.io/v1
+          kind: SecretProviderClass
+          metadata:
+            name: app-secrets-gke
+          spec:
+            provider: gke
+            parameters:
+              secrets: |
+                - resourceName: "projects/data-sandbox-warehouse/secrets/LANGFUSE_GCS_CREDENTIALS/versions/latest"
+                  path: "credentials.json"
+        managed_certificate:
+          name: langfuse-certificate
+          api_version: networking.gke.io/v1
+          kind: ManagedCertificate
+          domains:
+            - sandbox-langfuse.pulsifi.dev
+        k8s_secrets:
+          name: langfuse-secrets
+        helm:
+          chart: langfuse
+          name: langfuse
+          repo: https://langfuse.github.io/langfuse-k8s
+          values:
+            langfuse:
+              salt:
+                secretKeyRef:
+                  name: langfuse-secrets
+                  key: langfuse_salt
+              nextauth:
+                url: "https://sandbox-langfuse.pulsifi.dev"
+                secret:
+                  secretKeyRef:
+                    name: langfuse-secrets
+                    key: langfuse_next_auth
+              ingress:
+                enabled: true
+                annotations:
+                  kubernetes.io/ingress.class: "gce"
+                  kubernetes.io/ingress.global-static-ip-name: langfuse-external-ip
+                  networking.gke.io/managed-certificates: langfuse-certificate
+                  kubernetes.io/ingress.allow-http: "false"
+                hosts:
+                  - host: sandbox-langfuse.pulsifi.dev
+                    paths:
+                      - path: /
+                        pathType: Prefix
+              features: 
+                enableExperimentalFeatures: true
+              nodeEnv: development
+              extraVolumeMounts:
+                - name: gcp-credentials
+                  mountPath: /secrets
+                  readOnly: true
+              extraVolumes:
+                - name: gcp-credentials
+                  csi:
+                    driver: secrets-store-gke.csi.k8s.io
+                    readOnly: true
+                    volumeAttributes:
+                      secretProviderClass: app-secrets-gke
+              logging:
+                format: json
+              web:
+                image:
+                  tag: 3.49.1
+                service:
+                  enabled: true
+                  type: NodePort
+                  port: 3000
+                  targetPort: 3000
+              worker:
+                image:
+                  tag: 3.49.1
+              additionalEnv:
+                - name: "AUTH_GOOGLE_CLIENT_ID"
+                  value: ""
+                - name: "AUTH_GOOGLE_CLIENT_SECRET"
+                  value: ""
+                - name: "AUTH_GOOGLE_ALLOW_ACCOUNT_LINKING"
+                  value: "true"
+                - name: "AUTH_DISABLE_USERNAME_PASSWORD"
+                  value: "true"
+                - name: "LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES"
+                  value: "true"
+                - name: "LANGFUSE_USE_GOOGLE_CLOUD_STORAGE"
+                  value: "true"
+                - name: "LANGFUSE_GOOGLE_CLOUD_STORAGE_CREDENTIALS"
+                  value: "/secrets/credentials.json"
+            postgresql:
+              deploy: false
+              host: ""
+              port: 5432
+              auth:
+                username: "langfuse"
+                existingSecret: langfuse-secrets
+                secretKeys:
+                  userPasswordKey: langfuse_pgql_password
+                database: "postgres"
+            redis:
+              auth:
+                existingSecret: langfuse-secrets
+                existingSecretPasswordKey: langfuse_redis_password
+            clickhouse:
+              auth:
+                existingSecret: langfuse-secrets
+                existingSecretKey: langfuse_clickhouse_password
+            s3:
+              deploy: false
+              eventUpload:
+                bucket: pulsifi-sandbox-langfuse
+                prefix: events/
+              batchExport:
+                bucket: pulsifi-sandbox-langfuse
+                prefix: batch/
+              mediaUpload:
+                bucket: pulsifi-sandbox-langfuse
+                prefix: media/
+  input:environment: sandbox
+  label:owner: data-engineering
+  label:epic: generative-ai
+  label:component: langfuse

@@ -1,0 +1,59 @@
+[tool.poetry]
+name = "de-langfuse-k8s"
+version = "0.0.0"
+description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
+authors = ["Data Engineer <data_eng@pulsifi.me>"]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+
+[tool.poetry.group.dev.dependencies]
+autohooks = "^24.2.0"
+autohooks-plugin-pytest = "^23.10.0"
+autohooks-plugin-ruff = "^24.1.0"
+pyright = "^1.1.359"
+ruff = "^0.11.10"
+
+[tool.poetry.group.test.dependencies]
+pytest = "^8.2.0"
+pytest-cov = "^5.0.0"
+
+[tool.poetry.group.release.dependencies]
+poetry = "^2.1.0"
+pulumi = "^3.137.0"
+pulumi-docker = "^4.5.0"
+pulumi-gcp = "^8.4.0"
+pulumi-kubernetes = "^4.9.1"
+python-semantic-release = "8.1.1"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.autohooks]
+mode = "poetry"
+pre-commit = ["autohooks.plugins.ruff", "autohooks.plugins.pytest"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I001"]
+ignore = ["W605", "E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff]
+line-length = 88
+
+[tool.pyright]
+include = ["bases", "components", "development"]
+
+[tool.semantic_release]
+version_variable = ["pyproject.toml:tool.poetry.version"]
+version_toml = ["pyproject.toml:tool.poetry.version"]
+branch = "master"
+upload_to_pypi = false
+upload_to_release = true
+build_command = "pip install poetry && poetry build"

@@ -1,0 +1,77 @@
+config:
+  gcp:project: data-production-warehouse
+  input:resource:
+    service_account:
+      account_id: de-langfuse-k8s
+      description: Service account for Langfuse S3/Blob storage component to process events
+      display_name: de-langfuse-k8s
+      roles:
+        - id: roles/storage.objectAdmin
+          condition:
+            expression: resource.service == "storage.googleapis.com" && resource.name.startsWith("projects/_/buckets/pulsifi-production-langfuse")
+            title: List, create, view and delete objects in pulsifi-production-langfuse bucket.
+    network:
+      name: langfuse-network
+      auto_create_subnetworks: false
+    subnetwork:
+      name: langfuse-subnetwork
+      ip_cidr_range: 10.0.0.0/20
+      region: asia-southeast1
+    external_address:
+      name: langfuse-external-ip
+      address_type: EXTERNAL
+      ip_version: IPV4
+    internal_address:
+      name: langfuse-internal-ip
+      purpose: VPC_PEERING
+      address_type: INTERNAL
+      prefix_length: 16
+    vpc_peering:
+      service: servicenetworking.googleapis.com
+    firewall_rules:
+      name: langfuse-firewall-rule
+      allows:
+        - protocol: tcp
+          ports: ["5432","3000","6379","9000"]
+      source_ranges:
+        - 10.0.0.0/20
+    cloud_storage:
+      lifecycle_rule:
+        - action:
+            type: Delete
+          condition:
+            age: 31
+      locations:
+        - asia-southeast1
+      name: pulsifi-production-langfuse
+      public_access_prevention: enforced
+      storage_class: STANDARD
+      uniform_bucket_level_access: true
+      force_destroy: true
+    sql_instance:
+      name: langfuse-postgresql
+      database_version: POSTGRES_17
+      region: asia-southeast1
+      tier: db-custom-2-7680
+      activation_policy: ALWAYS
+      database_flags:
+        - name: "max_connections"
+          value: "88"
+        - name: "cloudsql.enable_pgaudit"
+          value: "on"
+      edition: ENTERPRISE
+      ip_configuration:
+        ipv4_enabled: false
+        enable_private_path_for_google_cloud_services: true
+      password_validation_policy:
+        enable_password_policy: true
+      backup_configuration:
+        enabled: true
+        point_in_time_recovery_enabled: true
+        transaction_log_retention_days: 7
+    sql_user:
+      name: langfuse
+  input:environment: production
+  label:owner: data-engineering
+  label:epic: generative-ai
+  label:component: langfuse
