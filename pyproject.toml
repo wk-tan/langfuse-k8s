@@ -22,7 +22,7 @@ pytest-cov = "^5.0.0"
 [tool.poetry.group.release.dependencies]
 poetry = "^2.1.0"
 pulumi = "^3.137.0"
-pulumi-docker = "^4.5.0"
+pulumi-docker = "^4.5.6"
 pulumi-gcp = "^8.4.0"
 pulumi-kubernetes = "^4.9.1"
 python-semantic-release = "8.1.1"
@@ -57,4 +57,3 @@ version_toml = ["pyproject.toml:tool.poetry.version"]
 branch = "master"
 upload_to_pypi = false
 upload_to_release = true
-build_command = "pip install poetry && poetry build"
