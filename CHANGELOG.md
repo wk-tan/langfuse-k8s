@@ -1,0 +1,45 @@
+# CHANGELOG
+
+
+
+## v0.1.0 (2025-06-03)
+
+### Ci
+
+* ci: deprecate human annotation app (#15)
+
+DA-656 ([`bebecc2`](https://github.com/Pulsifi/de-langfuse-k8s/commit/bebecc2a949b32ff2eebe0b782d8d0d592c34e87))
+
+### Feature
+
+* feat: implement self-hosted Langfuse on GKE (#20)
+
+DA-646 ([`4f6d28b`](https://github.com/Pulsifi/de-langfuse-k8s/commit/4f6d28bcc1e817be3a053acfe01dff8f3fe11066))
+
+* feat: implement self-hosted Langfuse on GKE (#19)
+
+DA-646 ([`6ed3031`](https://github.com/Pulsifi/de-langfuse-k8s/commit/6ed3031bf01e63cd1c5a40522040ef9728cc91f2))
+
+* feat: implement self-hosted Langfuse on GKE (#18)
+
+DA-646 ([`9776f51`](https://github.com/Pulsifi/de-langfuse-k8s/commit/9776f51b770d472b3038ca3058f359622bf65d68))
+
+* feat: implement self-hosted Langfuse on GKE (#17)
+
+DA-646 ([`df1599e`](https://github.com/Pulsifi/de-langfuse-k8s/commit/df1599e43e301c01f0fdef34b920e43d2239e792))
+
+* feat: implement self-hosted Langfuse on GKE (#16)
+
+DA-646 ([`eb9a7fa`](https://github.com/Pulsifi/de-langfuse-k8s/commit/eb9a7faa087fabb684a393548b699c602cc4e3e4))
+
+* feat: implement self-hosted Langfuse on GKE (#5)
+
+DA-646 ([`03d22e6`](https://github.com/Pulsifi/de-langfuse-k8s/commit/03d22e69b494bf908080837f3697888e08030915))
+
+* feat: provision human annotation app (#2)
+
+DA-563 ([`874123e`](https://github.com/Pulsifi/de-langfuse-k8s/commit/874123e75f7008a92a0ef21b2ad32f2d385c8f7f))
+
+### Unknown
+
+* first commit ([`21d98c2`](https://github.com/Pulsifi/de-langfuse-k8s/commit/21d98c21348bac38816d17fdd19d2ce622710019))
