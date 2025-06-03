@@ -50,6 +50,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.DATA_ADMIN_GITHUB_PAT }}
         run: |
-          python update_version.py --version=$(semantic-release --noop version --print)
           semantic-release version
           semantic-release publish
