@@ -3,6 +3,7 @@ name = "de-langfuse-k8s"
 version = "0.0.0"
 description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
 authors = ["Data Engineer <data_eng@pulsifi.me>"]
+package-mode = false
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.12"
