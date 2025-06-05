@@ -1,0 +1,6 @@
+name: playground
+runtime:
+  name: python
+  options:
+    toolchain: poetry
+description: Provision services for prompt playground UI

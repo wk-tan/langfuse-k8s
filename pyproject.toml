@@ -1,12 +1,27 @@
+
 [tool.poetry]
 name = "de-langfuse-k8s"
 version = "0.1.0"
 description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
 authors = ["Data Engineer <data_eng@pulsifi.me>"]
-package-mode = false
+# package-mode = false
+packages = [
+    { include = "langfuse_k8s/langfuse", from = "components" },
+    { include = "langfuse_k8s/settings", from = "components" },
+    { include = "langfuse_k8s/playground", from = "bases" },
+]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.12"
+authlib = "^1.5.2"
+fastapi = "^0.115.12"
+gradio = "^5.25.2"
+itsdangerous = "^2.2.0"
+langfuse = "^2.60.3"
+vertexai = "^1.71.1"
+pydantic-settings = "^2.9.1"
+google-cloud-logging = "^3.12.1"
+html2text = "^2025.4.15"
 
 [tool.poetry.group.dev.dependencies]
 autohooks = "^24.2.0"

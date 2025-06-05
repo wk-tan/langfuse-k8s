@@ -14,6 +14,9 @@ on:
       langfuse_cluster:
         type: boolean
         description: Provision langfuse cluster on GKE
+      playground:
+        type: boolean
+        description: Provision prompt playground
 
 jobs:
   build-deploy-projects:
@@ -128,6 +131,34 @@ jobs:
           cloud-url: gs://${{ vars.PULUMI_BUCKET }}/langfuse-cluster
           work-dir: ./projects/langfuse-cluster/pulumi
           stack-name: organization/langfuse-cluster/${{ vars.ENVIRONMENT }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }
+
+      - name: "Initialize Pulumi components: playground"
+        if: github.event.inputs.playground == 'true'
+        working-directory: ./projects/playground
+        run: |
+            cd pulumi && pulumi install
+
+      - name: "Provision project: playground"
+        if: github.event.inputs.playground == 'true'
+        uses: pulumi/actions@v6
+        env:
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ github.ref_name }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.PLAYGROUND_GOOGLE_CLIENT_SECRET }}
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}/playground
+          work-dir: ./projects/playground/pulumi
+          stack-name: organization/playground/${{ vars.ENVIRONMENT }}
           upsert: true
           comment-on-pr: true
           edit-pr-comment: false

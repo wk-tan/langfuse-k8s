@@ -1,0 +1,86 @@
+config:
+  gcp:project: data-production-warehouse
+  input:resource:
+    service_account:
+      account_id: cloud-run-prompt-playground
+      description: "Allow prompt-playground service to access logging service and secret"
+      display_name: cloud-run-prompt-playground
+      roles:
+        - roles/logging.logWriter
+        - roles/aiplatform.user
+        - roles/secretmanager.secretAccessor
+    artifact_registry:
+      cleanup_policy_dry_run: false
+      cleanup_policies:
+        - action: DELETE
+          id: delete-prerelease
+          condition:
+            older_than: 2592000s
+        - action: KEEP
+          id: keep-minimum-versions
+          most_recent_versions:
+            keep_count: 10
+      description: "Store prompt-playground Cloud Run service's image which built by Pulumi"
+      format: DOCKER
+      locations:
+        - asia-southeast1
+      repository_id: prompt-playground
+    docker_image:
+      name: prompt-playground
+      source_path: pulumi/Dockerfile
+      locations:
+        - asia-southeast1
+    cloud_run_service:
+      name: prompt-playground
+      locations:
+        - asia-southeast1
+      deletion_protection: false
+      ingress: INGRESS_TRAFFIC_ALL
+      description: "A prompt playground connecting to Langfuse."
+      template:
+        scaling:
+          min_instance_count: 1
+          max_instance_count: 2
+        containers:
+          envs:
+            - name: LANGFUSE_HOST
+              value: https://langfuse.pulsifi.dev
+            - name: GOOGLE_CLIENT_ID
+              value: 996225698922-f74ouf675g2irrf8kckikje42rf2egrl.apps.googleusercontent.com
+            - name: SECRET_KEY
+              value: de_team
+          secret:
+            - name: LANGFUSE_API_KEYS
+              value_source:
+                secret_key_ref:
+                  secret: LANGFUSE_API_KEYS
+                  version: "latest"
+          name: "prompt-playground"
+          ports:
+            container_port: 8080
+          startup_probe:
+            failure_threshold: 6
+            http_get:
+              path: /health_check
+              port: 8080
+            initial_delay_seconds: 60
+            period_seconds: 30
+            timeout_seconds: 10
+          liveness_probe:
+            failure_threshold: 3
+            http_get:
+              path: /health_check
+              port: 8080
+            initial_delay_seconds: 90
+            period_seconds: 60
+            timeout_seconds: 5
+          resources:
+            cpu_idle: false
+            startup_cpu_boost: true
+            limits:
+              memory: 2Gi
+              cpu: 1
+        timeout: 120s
+  input:environment: production
+  label:epic: playground
+  label:component: pms
