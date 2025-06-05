@@ -1,7 +1,7 @@
 
 [tool.poetry]
 name = "de-langfuse-k8s"
-version = "0.1.0"
+version = "0.2.0"
 description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
 authors = ["Data Engineer <data_eng@pulsifi.me>"]
 # package-mode = false

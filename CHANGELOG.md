@@ -2,6 +2,15 @@
 
 
 
+## v0.2.0 (2025-06-05)
+
+### Feature
+
+* feat: develop PMS Playground UI (#6)
+
+DA-651 ([`486c0b0`](https://github.com/Pulsifi/de-langfuse-k8s/commit/486c0b036605a15e30d3b3c1c75c3283aeb19a60))
+
+
 ## v0.1.0 (2025-06-03)
 
 ### Ci
