@@ -2,6 +2,15 @@
 
 
 
+## v0.3.0 (2025-06-06)
+
+### Feature
+
+* feat: deploy latest Langfuse infrastructure (#21)
+
+DA-694 ([`45a3e19`](https://github.com/Pulsifi/de-langfuse-k8s/commit/45a3e19c60cc2b16e9b20cc0d8fe94634fc9dba8))
+
+
 ## v0.2.0 (2025-06-05)
 
 ### Feature
