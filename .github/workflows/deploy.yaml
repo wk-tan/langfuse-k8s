@@ -21,15 +21,11 @@ on:
 jobs:
   build-deploy-projects:
     runs-on: ubuntu-latest
-    continue-on-error: true
     environment:
       name: ${{ github.event.inputs.environment }}
     permissions:
       id-token: write
       contents: read
-    strategy:
-      matrix:
-        resource: [langfuse]
     steps:
       - name: "Check out GitHub repository"
         uses: actions/checkout@v4
