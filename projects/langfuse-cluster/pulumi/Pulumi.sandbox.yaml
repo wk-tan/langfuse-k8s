@@ -94,7 +94,7 @@ config:
                 format: json
               web:
                 image:
-                  tag: 3.49.1
+                  tag: 3.66.1
                 service:
                   enabled: true
                   type: NodePort
