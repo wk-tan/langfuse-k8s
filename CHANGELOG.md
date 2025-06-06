@@ -2,6 +2,15 @@
 
 
 
+## v0.4.0 (2025-06-06)
+
+### Feature
+
+* feat: upgrade Langfuse to 3.66.1 (#22)
+
+DA-692 ([`2963b2f`](https://github.com/Pulsifi/de-langfuse-k8s/commit/2963b2fa0090c2d43ed3b0780641d4eb8461a4a1))
+
+
 ## v0.3.0 (2025-06-06)
 
 ### Feature
