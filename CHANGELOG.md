@@ -2,6 +2,15 @@
 
 
 
+## v0.5.0 (2025-06-09)
+
+### Feature
+
+* feat: add missing environment variable in Langfuse to enable API key support. (#23)
+
+DA-696 ([`2695d31`](https://github.com/Pulsifi/de-langfuse-k8s/commit/2695d310ff5b0ac9bc8300e88cd53723c2c3df4b))
+
+
 ## v0.4.0 (2025-06-06)
 
 ### Feature
