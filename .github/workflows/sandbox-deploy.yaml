@@ -65,6 +65,7 @@ jobs:
             LANGFUSE_CLICKHOUSE_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_CLICKHOUSE_PASSWORD/versions/latest
             LANGFUSE_PGQL_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_PASSWORD/versions/latest
             LANGFUSE_PGQL_ROOT_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_ROOT_PASSWORD/versions/latest
+            LANGFUSE_ENCRYPTION_KEY:projects//${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_ENCRYPTION_KEY/versions/latest
 
       - name: "Update Pulumi"
         uses: pulumi/actions@v6
@@ -118,6 +119,7 @@ jobs:
           LANGFUSE_REDIS_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_REDIS_PASSWORD }}
           LANGFUSE_CLICKHOUSE_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_CLICKHOUSE_PASSWORD }}
           LANGFUSE_PGQL_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_PGQL_PASSWORD }}
+          LANGFUSE_ENCRYPTION_KEY: ${{ steps.secrets.outputs.LANGFUSE_ENCRYPTION_KEY }}
           PULUMI_K8S_DELETE_UNREACHABLE: "true"
         with:
           command: up

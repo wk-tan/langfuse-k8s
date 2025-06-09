@@ -13,6 +13,7 @@ LANGFUSE_NEXT_AUTH = os.environ.get("LANGFUSE_NEXT_AUTH")
 LANGFUSE_REDIS_PASSWORD = os.environ.get("LANGFUSE_REDIS_PASSWORD")
 LANGFUSE_CLICKHOUSE_PASSWORD = os.environ.get("LANGFUSE_CLICKHOUSE_PASSWORD")
 LANGFUSE_PGQL_PASSWORD = os.environ.get("LANGFUSE_PGQL_PASSWORD")
+LANGFUSE_ENCRYPTION_KEY = os.environ.get("LANGFUSE_ENCRYPTION_KEY")
 
 
 def main() -> None:
@@ -175,6 +176,7 @@ def main() -> None:
                 "langfuse_redis_password": str(LANGFUSE_REDIS_PASSWORD),
                 "langfuse_clickhouse_password": str(LANGFUSE_CLICKHOUSE_PASSWORD),
                 "langfuse_pgql_password": str(LANGFUSE_PGQL_PASSWORD),
+                "langfuse_encryption_key": str(LANGFUSE_ENCRYPTION_KEY),
             },
             opts=pulumi.ResourceOptions(provider=k8s_provider),
         )

@@ -58,6 +58,10 @@ config:
                 secretKeyRef:
                   name: langfuse-secrets
                   key: langfuse_salt
+              encryptionKey:
+                secretKeyRef:
+                  name: langfuse-secrets
+                  key: langfuse_encryption_key
               nextauth:
                 url: "https://langfuse.pulsifi.dev"
                 secret:
