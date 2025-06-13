@@ -2,6 +2,15 @@
 
 
 
+## v0.5.1 (2025-06-13)
+
+### Fix
+
+* fix: langfuse worker version mismatch with langfuse web version (#27)
+
+DA-700 ([`91704fb`](https://github.com/Pulsifi/de-langfuse-k8s/commit/91704fb6e0c04973ea8a49abbd7811be6a62f2b3))
+
+
 ## v0.5.0 (2025-06-09)
 
 ### Feature
