@@ -32,7 +32,7 @@ config:
       name: langfuse-firewall-rule
       allows:
         - protocol: tcp
-          ports: ["5432","3000","6379","9000"]
+          ports: ["5432", "3000", "6379", "8123", "9000", "3030"]
       source_ranges:
         - 10.0.0.0/20
     cloud_storage:
