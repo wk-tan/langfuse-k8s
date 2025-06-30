@@ -1,0 +1,36 @@
+name: Type Check via pyright
+run-name: Type check
+
+on:
+  pull_request:
+    paths:
+      - bases/**.py
+      - components/**.py
+      - development/**.py
+  workflow_dispatch:
+
+jobs:
+  type-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Check out GitHub repository"
+        uses: actions/checkout@v4
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: "Set up uv"
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: 0.7.8
+
+      - name: "Install dependencies"
+        run: uv sync --frozen
+
+      - name: "Activate virtualenv"
+        run: echo "$PWD/.venv/bin" >> $GITHUB_PATH
+
+      - name: "Excute type check via pyright"
+        uses: jakebailey/pyright-action@v2

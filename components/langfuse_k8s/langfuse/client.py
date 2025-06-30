@@ -1,7 +1,6 @@
 # utils/langfuse_client.py
 import atexit
 import threading
-from typing import Optional
 
 from langfuse import Langfuse  # Make sure langfuse is installed: pip install langfuse
 
@@ -9,41 +8,39 @@ _langfuse_clients_cache = {}
 _cache_lock = threading.Lock()
 
 
-def get_langfuse_client(project_name: str, project_config: dict) -> Optional[Langfuse]:
+def get_langfuse_client(project_name: str, project_config: dict) -> Langfuse:
     """
     Gets or creates a Langfuse client instance for the given project name.
-    Uses a cache for efficiency. Returns None if config is missing or init fails.
+    Uses a cache for efficiency. Raises error if config is missing or init fails.
     """
     if not project_name:
-        print("Error: No project name provided to get_langfuse_client.")
-        return None
+        raise ValueError("No project name provided to get_langfuse_client.")
 
     # Check cache first (outside lock for read)
     client = _langfuse_clients_cache.get(project_name)
     if client:
         return client
-    # Check if initialization previously failed for this project
     if (
         project_name in _langfuse_clients_cache
         and _langfuse_clients_cache[project_name] is None
     ):
-        # print(f"Langfuse client initialization previously failed for {project_name}.")
-        return (
-            None  # Don't retry failed initializations repeatedly without reload/restart
+        raise RuntimeError(
+            f"Previous Langfuse client initialization failed for project '{project_name}'."
         )
 
-    # If not cached or previously failed, acquire lock to potentially create
+    # Acquire lock to avoid race condition
     with _cache_lock:
-        # Double-check cache inside lock (another thread might have created it)
+        # Double-check cache inside lock
         client = _langfuse_clients_cache.get(project_name)
         if client:
             return client
-        # Also re-check failed state inside lock
         if (
             project_name in _langfuse_clients_cache
             and _langfuse_clients_cache[project_name] is None
         ):
-            return None
+            raise RuntimeError(
+                f"Previous Langfuse client initialization failed for project '{project_name}'."
+            )
 
         try:
             print(f"Instantiating Langfuse client for project: {project_name}")
@@ -51,9 +48,10 @@ def get_langfuse_client(project_name: str, project_config: dict) -> Optional[Lan
             _langfuse_clients_cache[project_name] = new_client
             return new_client
         except Exception as e:
-            print(f"Error initializing Langfuse client for {project_name}: {e}")
             _langfuse_clients_cache[project_name] = None  # Mark as failed
-            return None
+            raise RuntimeError(
+                f"Error initializing Langfuse client for '{project_name}': {e}"
+            )
 
 
 def shutdown_all_langfuse_clients():

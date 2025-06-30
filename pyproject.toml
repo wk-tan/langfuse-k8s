@@ -1,74 +1,86 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.poetry]
+[project]
 name = "de-langfuse-k8s"
 version = "0.5.1"
 description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
-authors = ["Data Engineer <data_eng@pulsifi.me>"]
-# package-mode = false
-packages = [
-    { include = "langfuse_k8s/langfuse", from = "components" },
-    { include = "langfuse_k8s/settings", from = "components" },
-    { include = "langfuse_k8s/playground", from = "bases" },
+authors = [{ name = "Data Engineer", email = "data_eng@pulsifi.me" }]
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "authlib>=1.5.2",
+    "fastapi>=0.115.12",
+    "google-cloud-aiplatform>=1.98.0",
+    "google-cloud-logging>=3.12.1",
+    "gradio>=5.25.2",
+    "html2text>=2025.4.15",
+    "itsdangerous>=2.2.0",
+    "langfuse>=2.60.3",
+    "pydantic-settings>=2.9.1",
 ]
 
-[tool.poetry.dependencies]
-python = ">=3.11,<3.12"
-authlib = "^1.5.2"
-fastapi = "^0.115.12"
-gradio = "^5.25.2"
-itsdangerous = "^2.2.0"
-langfuse = "^2.60.3"
-vertexai = "^1.71.1"
-pydantic-settings = "^2.9.1"
-google-cloud-logging = "^3.12.1"
-html2text = "^2025.4.15"
+[dependency-groups]
+dev = [
+    "polylith-cli>=1.30.1",
+    "pre-commit>=4.2.0",
+    "pyright>=1.1.359",
+    "ruff>=0.11.10",
+]
+release = [
+    "pulumi>=3.137.0",
+    "pulumi-docker>=4.5.6",
+    "pulumi-gcp>=8.4.0",
+    "pulumi-kubernetes>=4.9.1",
+    "python-semantic-release>=9.21.0",
+]
+test = ["pytest>=8.2.0", "pytest-cov>=5.0.0"]
 
-[tool.poetry.group.dev.dependencies]
-autohooks = "^24.2.0"
-autohooks-plugin-pytest = "^23.10.0"
-autohooks-plugin-ruff = "^24.1.0"
-pyright = "^1.1.359"
-ruff = "^0.11.10"
+[tool.coverage.run]
+omit = ["*/__init__.py"]
 
-[tool.poetry.group.test.dependencies]
-pytest = "^8.2.0"
-pytest-cov = "^5.0.0"
+[tool.hatch.build]
+dev-mode-dirs = ["components", "bases", "development", "."]
 
-[tool.poetry.group.release.dependencies]
-poetry = "^2.1.0"
-pulumi = "^3.137.0"
-pulumi-docker = "^4.5.6"
-pulumi-gcp = "^8.4.0"
-pulumi-kubernetes = "^4.9.1"
-python-semantic-release = "8.1.1"
+[tool.hatch.metadata]
+allow-direct-references = true
 
-[build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+[tool.polylith.bricks]
+"bases/langfuse_k8s/playground" = "langfuse_k8s/playground"
+"components/langfuse_k8s/langfuse" = "langfuse_k8s/langfuse"
+"components/langfuse_k8s/settings" = "langfuse_k8s/settings"
 
-[tool.autohooks]
-mode = "poetry"
-pre-commit = ["autohooks.plugins.ruff", "autohooks.plugins.pytest"]
+[tool.pyright]
+include = [
+    "bases",
+    "components",
+    "development",
+    "projects",
+    "update_version.py",
+]
 
-[tool.ruff.lint.pydocstyle]
-convention = "google"
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.format]
+quote-style = "double"
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I001"]
 ignore = ["W605", "E501"]
 
-[tool.ruff.format]
-quote-style = "double"
-
-[tool.ruff]
-line-length = 88
-
-[tool.pyright]
-include = ["bases", "components", "development"]
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.semantic_release]
-version_variable = ["pyproject.toml:tool.poetry.version"]
-version_toml = ["pyproject.toml:tool.poetry.version"]
-branch = "master"
+version_variable = ["pyproject.toml:project.version"]
+version_toml = ["pyproject.toml:project.version"]
+branch = "main"
 upload_to_pypi = false
 upload_to_release = true
+
+[tool.uv]
+default-groups = "all"
+
+[tool.uv.workspace]
+members = ["projects/*"]

@@ -33,12 +33,12 @@ jobs:
       - name: "Set up Python"
         uses: actions/setup-python@v5
         with:
-          python-version: 3.11
+          python-version-file: "pyproject.toml"
 
-      - name: "Set up Poetry"
-        uses: abatilo/actions-poetry@v4
+      - name: "Set up uv"
+        uses: astral-sh/setup-uv@v5
         with:
-          poetry-version: 2.1.1
+          version: 0.7.8
 
       - name: "Authenticate Google Cloud"
         uses: "google-github-actions/auth@v2"
@@ -69,7 +69,7 @@ jobs:
       - name: "Update Pulumi"
         uses: pulumi/actions@v6
         with:
-          pulumi-version: 3.137.0
+          pulumi-version: 3.171.0
 
       - name: "Initialize Pulumi components: langfuse-infra"
         if: github.event.inputs.langfuse_infra == 'true'

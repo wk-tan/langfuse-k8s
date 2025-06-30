@@ -25,10 +25,10 @@ jobs:
         with:
           python-version: 3.11
 
-      - name: "Set up Poetry"
-        uses: abatilo/actions-poetry@v2.3.0
+      - name: "Set up uv"
+        uses: astral-sh/setup-uv@v5
         with:
-          poetry-version: 2.1.1
+          version: 0.7.8
 
       - name: "Configure version tag"
         id: configure_version_tag
@@ -70,7 +70,7 @@ jobs:
       - name: "Update Pulumi"
         uses: pulumi/actions@v6
         with:
-          pulumi-version: 3.137.0
+          pulumi-version: 3.171.0
 
       - name: "Initialize Pulumi components: langfuse-infra"
         working-directory: ./projects/langfuse-infra
@@ -126,6 +126,31 @@ jobs:
           cloud-url: gs://${{ vars.PULUMI_BUCKET }}/langfuse-cluster
           work-dir: ./projects/langfuse-cluster/pulumi
           stack-name: organization/langfuse-cluster/${{ vars.ENVIRONMENT }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }
+
+      - name: "Initialize Pulumi components: playground"
+        working-directory: ./projects/playground
+        run: |
+            cd pulumi && pulumi install
+      - name: "Provision project: playground"
+        uses: pulumi/actions@v6
+        env:
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ steps.configure_version_tag.outputs.VERSION }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.PLAYGROUND_GOOGLE_CLIENT_SECRET }}
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}/playground
+          work-dir: ./projects/playground/pulumi
+          stack-name: organization/playground/${{ vars.ENVIRONMENT }}
           upsert: true
           comment-on-pr: true
           edit-pr-comment: false

@@ -23,23 +23,15 @@ jobs:
       - name: "Set up Python"
         uses: actions/setup-python@v5
         with:
-          python-version: 3.11
+          python-version-file: "pyproject.toml"
 
-      - name: "Set up Poetry"
-        uses: abatilo/actions-poetry@v4
+      - name: "Set up uv"
+        uses: astral-sh/setup-uv@v5
         with:
-          poetry-version: 2.1.1
-
-      - name: "Load cached .venv"
-        id: cached-poetry-dependencies
-        uses: actions/cache@v4
-        with:
-          path: .venv
-          key: release-venv-${{ runner.os }}-${{ hashFiles('**/poetry.lock') }}
+          version: 0.7.8
 
       - name: "Install dependencies"
-        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
-        run: poetry install --only=release
+        run: uv sync --frozen --only-group=release
 
       - name: "Activate virtualenv"
         run: |

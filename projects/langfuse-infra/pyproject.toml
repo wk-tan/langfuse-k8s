@@ -1,21 +1,25 @@
-[tool.poetry]
-name = "langfuse"
-version = "0.0.0"
-description = "Self-host Langfuse on GCP, primarily on Google Kubernetes Engine."
-authors = ["Data Engineer <data_eng@pulsifi.me>"]
-package-mode = false
-
-[tool.poetry.dependencies]
-python = ">=3.11,<3.12"
-
-[tool.poetry.group.release.dependencies]
-poetry = "^2.1.0"
-pulumi = "^3.137.0"
-pulumi-docker = "^4.5.0"
-pulumi-gcp = "^8.4.0"
-pulumi-kubernetes = "^4.9.1"
-python-semantic-release = "8.1.1"
-
 [build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling", "hatch-polylith-bricks"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langfuse-infra"
+version = "0.5.1"
+description = "Self-host Langfuse on GCP, primarily on Google Kubernetes Engine."
+authors = [{ name = "Data Engineer", email = "data_eng@pulsifi.me" }]
+requires-python = ">=3.11,<3.12"
+
+[dependency-groups]
+release = [
+    "pulumi>=3.137.0",
+    "pulumi-docker>=4.5.0",
+    "pulumi-gcp>=8.4.0",
+    "pulumi-kubernetes>=4.9.1",
+]
+
+[tool.hatch.build.hooks.polylith-bricks]
+enabled = true
+
+[tool.uv]
+package = false
+default-groups = "all"

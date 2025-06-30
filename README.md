@@ -4,8 +4,8 @@
 
 1. Install dependencies and activate virtualenv
 ```
-poetry install
-poetry shell
+uv install
+source .venv/bin/activate
 ```
 
 2. Export langfuse API keys

@@ -1,18 +1,24 @@
 # Use an official Python runtime as a parent image
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:9e1912aab0a30bbd9488eb79063f68f42a68ab0946cbe98fecf197fe5b085506
 
-ARG WORKDIR=/app
-WORKDIR ${WORKDIR}
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends ca-certificates curl 
 
-RUN apt update -y &&\
-    apt upgrade -y &&\
-    pip install poetry==1.8.2
+
+# Run the installer then remove it
+ADD https://astral.sh/uv/0.7.8/install.sh /uv-installer.sh
+RUN sh /uv-installer.sh && rm /uv-installer.sh
+
+# Ensure the installed binary is on the `PATH`
+ENV PATH="/root/.local/bin/:$PATH"
+
+WORKDIR /app
 
 COPY projects/playground/pyproject.toml ./
-COPY projects/playground/poetry.toml ./
-RUN poetry install --no-root --only main
+COPY uv.lock ./
 
-RUN mkdir pms
+RUN uv sync --frozen --no-default-groups --no-install-project
 
 COPY components/langfuse_k8s/settings langfuse_k8s/settings
 COPY components/langfuse_k8s/langfuse langfuse_k8s/langfuse
@@ -24,4 +30,5 @@ RUN mv langfuse_k8s/playground/core.py core.py
 
 EXPOSE 8080
 
-CMD ["poetry", "run", "uvicorn", "core:app", "--host", "0.0.0.0", "--port", "8080"]
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["uv", "run", "--no-project", "uvicorn", "core:app", "--host", "0.0.0.0", "--port", "8080"]

@@ -1,7 +1,7 @@
 import gradio as gr
 
 # --- Tailwind Theme ---
-tailwind_theme = gr.themes.Base(
+tailwind_theme = gr.themes.Base(  # pyright: ignore  # gr.themes.Base() does exist https://www.gradio.app/guides/theming-guide
     primary_hue="blue",
     secondary_hue="slate",
     neutral_hue="slate",

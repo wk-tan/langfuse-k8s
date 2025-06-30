@@ -2,5 +2,6 @@ name: langfuse-cluster
 runtime:
   name: python
   options:
-    toolchain: poetry
+    toolchain: uv
+    virtualenv: .venv
 description: Host Langfuse on GCP with resources, such as PostgreSQL, VPC, GKE, load balancer and Google-managed SSL certificates.

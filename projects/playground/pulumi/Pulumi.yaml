@@ -2,5 +2,6 @@ name: playground
 runtime:
   name: python
   options:
-    toolchain: poetry
+    toolchain: uv
+    virtualenv: .venv
 description: Provision services for prompt playground UI

@@ -1,31 +1,36 @@
-[tool.poetry]
-name = "prompt-playground"
-version = "0.1.0"
-description = ""
-authors = ["Data Engineer <data_eng@pulsifi.me>"]
-package-mode = false
-
-[tool.poetry.dependencies]
-python = ">=3.11,<3.12"
-authlib = "^1.5.2"
-fastapi = "^0.115.12"
-gradio = "^5.25.2"
-itsdangerous = "^2.2.0"
-langfuse = "^2.60.3"
-vertexai = "^1.71.1"
-pydantic-settings = "^2.9.1"
-google-cloud-logging = "^3.12.1"
-html2text = "^2025.4.15"
-
-[tool.poetry.group.dev.dependencies]
-watchdog = "^6.0.0"
-
-[tool.poetry.group.release.dependencies]
-poetry = "^1.8.2"
-pulumi = "^3.137.0"
-pulumi-docker = "^4.5.0"
-pulumi-gcp = "^8.4.0"
-
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling", "hatch-polylith-bricks"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prompt-playground"
+version = "0.5.1"
+description = ""
+authors = [{ name = "Data Engineer", email = "data_eng@pulsifi.me" }]
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "authlib>=1.5.2",
+    "fastapi>=0.115.12",
+    "gradio>=5.25.2",
+    "html2text>=2025.4.15",
+    "itsdangerous>=2.2.0",
+    "langfuse>=2.60.3",
+    "google-cloud-aiplatform>=1.98.0",
+    "google-cloud-logging>=3.12.1",
+    "pydantic-settings>=2.9.1",
+]
+
+[dependency-groups]
+release = ["pulumi>=3.137.0", "pulumi-docker>=4.5.0", "pulumi-gcp>=8.4.0"]
+
+[tool.hatch.build.hooks.polylith-bricks]
+enabled = true
+
+[tool.polylith.bricks]
+"../../components/langfuse_k8s/langfuse" = "langfuse_k8s/langfuse"
+"../../components/langfuse_k8s/settings" = "langfuse_k8s/settings"
+"../../components/langfuse_k8s/gcp" = "langfuse_k8s/gcp"
+"../../bases/langfuse_k8s/playground" = "langfuse_k8s/playground"
+
+[tool.uv]
+default-groups = "all"
