@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.2.0 (2025-07-14)
+
+### Features
+
+- Bump langfuse to 3.78.2 in production ([#36](https://github.com/Pulsifi/de-langfuse-k8s/pull/36),
+  [`7b80292`](https://github.com/Pulsifi/de-langfuse-k8s/commit/7b802920af277e3a78b1c6fe1a23f0b88f68cfa5))
+
+DA-715
+
+
 ## v1.1.0 (2025-07-14)
 
 ### Bug Fixes
