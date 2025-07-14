@@ -90,7 +90,7 @@ def compile_prompt(prompt, variants):
 # @observe(as_type="generation") # Removed decorator
 def wrap_langfuse_llm_run(
     run_llm, langfuse_client, prompt, variants, session_info=None, trace_id=None
-):
+) -> str:
     """
     Wraps an LLM call with Langfuse tracing, optionally using an existing trace.
 

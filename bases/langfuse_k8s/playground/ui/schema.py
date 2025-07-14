@@ -4,6 +4,21 @@ import gradio as gr
 
 
 @dataclass
+class CacheRowCell:
+    column: gr.Column
+    cell: gr.HTML
+
+
+@dataclass
+class CacheRow:
+    row: gr.Row
+    checkbox: bool | None
+    cache_key_hidden: gr.Textbox
+    row_cells: list[CacheRowCell]
+    delete_btn: gr.Button
+
+
+@dataclass
 class TextPrompt:
     row: gr.Row
     text: gr.TextArea

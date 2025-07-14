@@ -3,9 +3,103 @@ from langfuse_k8s.playground.handlers.common import (
     unpack_list_by_sizes,
     update_variants_from_all_messages,
 )
+from langfuse_k8s.playground.helper.cag import cache_manager
+from langfuse_k8s.playground.ui.constants import (
+    ERROR_HTML_TEMPLATE,
+    SUCCESS_HTML_TEMPLATE,
+)
 from langfuse_k8s.settings.core import PromptPlaygroundSettings
 
 settings = PromptPlaygroundSettings()  # pyright: ignore
+
+
+def _setup_cache_panel_ui(ui_components):
+    """
+    Registers Gradio event handlers for loading dataset items.
+
+    Sets up listeners for changes on the dataset selector dropdown and the
+    'select all' checkbox for the dataset table.
+
+    Args:
+        ui_components: A dictionary containing relevant Gradio UI components.
+    """
+
+    cached_docs_dropdown = ui_components["cached_docs_dropdown"]
+    cache_refresh_btn = ui_components["cache_refresh_btn"]
+    model_dropdown = ui_components["model_dropdown"]
+    error_message = ui_components["error_message"]
+    error_dialog = ui_components["error_dialog"]
+
+    def load_cache_list():
+        """
+        List documents in GCS
+        """
+        caches = cache_manager.cag_client.caches.list()
+        cache_names = []
+
+        if caches:
+            cache_names = [
+                (
+                    f"{c.name.split('/')[-1]}|{c.display_name.split('/')[-1]}",  # pyright: ignore
+                    f"{c.name}",
+                )
+                for c in caches
+            ] + [("", "")]
+
+        return gr.Dropdown(choices=cache_names, value=None)
+
+    cache_refresh_btn.click(
+        fn=load_cache_list,
+        inputs=[],
+        outputs=cached_docs_dropdown,
+    )
+
+    def load_cache_model(cached_docs_dropdown, model_dropdown):
+        cag_error_update = gr.update(value="")
+        cag_error_vis = gr.update(visible=False)
+
+        try:
+            if cached_docs_dropdown == "" or cached_docs_dropdown is None:
+                model_dropdown = gr.update(interactive=True)
+
+            else:
+                cache_info = cache_manager.cag_client.caches.get(
+                    name=cached_docs_dropdown
+                )
+
+                cache_model = cache_info.model.split("/")[-1]  # pyright: ignore
+                print(cache_model, model_dropdown)
+                model_dropdown = gr.update(interactive=False)
+
+                if model_dropdown != cache_model:
+                    model_dropdown = gr.update(
+                        value=cache_model,
+                        interactive=False,
+                    )
+                    cag_error_update = gr.update(
+                        value=SUCCESS_HTML_TEMPLATE.format(
+                            success_message=f"Setting the Model to {cache_model} to match the cache model."
+                        )
+                    )
+                    cag_error_vis = gr.update(visible=True)
+
+        except Exception as e:
+            cag_error_update = gr.update(
+                value=ERROR_HTML_TEMPLATE.format(error_message=e)
+            )
+            cag_error_vis = gr.update(visible=True)
+
+        return (
+            model_dropdown,
+            cag_error_update,
+            cag_error_vis,
+        )
+
+    cached_docs_dropdown.change(
+        fn=load_cache_model,
+        inputs=[cached_docs_dropdown, model_dropdown],
+        outputs=[model_dropdown, error_message, error_dialog],
+    )
 
 
 def _setup_variant_panel_ui(ui_components):
@@ -256,3 +350,4 @@ def register_prompt_ui_callbacks(ui_components):
     _setup_variant_panel_ui(ui_components)
     _setup_prompt_panel_ui(ui_components)
     _setup_schema_panel_ui(ui_components)
+    _setup_cache_panel_ui(ui_components)

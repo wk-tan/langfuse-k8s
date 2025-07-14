@@ -15,7 +15,7 @@ settings = PromptPlaygroundSettings()  # pyright: ignore
 MODEL_CHOICES = [(i.replace("-", " ").title(), i) for i in MODEL_PRICING.keys()]
 
 
-def create_main_ui():
+def create_playground_ui():
     # --- Error Dialog ---
     with gr.Column(visible=False) as error_dialog:
         error_message = gr.HTML("")  # For general/generation errors
@@ -422,11 +422,10 @@ def _create_settings_panel():
                         interactive=True,
                     )
 
-                # gr.Markdown("### Document Cache")
+                gr.Markdown("### Document Cache")
                 with gr.Row(
                     equal_height=True,
                     elem_classes=["document-cache-row"],
-                    visible=False,  # TODO: remove
                 ):
                     cached_docs_dropdown = gr.Dropdown(
                         choices=[],
@@ -437,19 +436,28 @@ def _create_settings_panel():
                         # multiselect=True,
                         scale=3,  # Increased from 8 to 9 for more dropdown space
                         elem_classes=["cached-docs-dropdown"],
-                        visible=False,
                     )
                     with gr.Column(
                         scale=1,
                         elem_classes=["refresh-button-container"],
-                        visible=False,
                     ):
                         cache_refresh_btn = gr.Button(
                             "🔄",  # Shortened to just the icon to make button smaller
                             variant="secondary",
                             size="sm",
-                            visible=False,
                         )
+
+                cache_btn = gr.Button(
+                    "🗂️ Manage Cache",
+                    variant="secondary",
+                    size="sm",
+                    elem_classes=["gray-button"],
+                )
+
+                cache_btn.click(
+                    fn=None,
+                    js="() => { window.open('/cag/?__theme=light', '_blank'); }",
+                )
 
                 gr.Markdown("### Schema")
                 with gr.Column(elem_id="schema_group"):

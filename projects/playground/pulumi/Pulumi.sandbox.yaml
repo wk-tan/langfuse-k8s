@@ -9,6 +9,7 @@ config:
         - roles/logging.logWriter
         - roles/aiplatform.user
         - roles/secretmanager.secretAccessor
+        - roles/storage.objectUser
     artifact_registry:
       cleanup_policy_dry_run: false
       cleanup_policies:
@@ -49,6 +50,8 @@ config:
               value: 564311958262-bmji69u0hqfpeu1g8sm663t7gdfj55op.apps.googleusercontent.com
             - name: SECRET_KEY
               value: de_team
+            - name: BUCKET_NAME
+              value: pulsifi-sandbox-confluence-spaces
           secret:
             - name: LANGFUSE_API_KEYS
               value_source:

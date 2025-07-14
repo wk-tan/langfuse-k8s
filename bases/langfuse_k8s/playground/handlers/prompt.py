@@ -13,7 +13,8 @@ from langfuse_k8s.playground.handlers.common import (
     unpack_list_by_sizes,
     update_variants_from_all_messages,
 )
-from langfuse_k8s.playground.ui.constants import ERROR_HTML_TEMPLATE
+from langfuse_k8s.playground.helper.cag import cache_manager
+from langfuse_k8s.playground.ui.constants import ERROR_HTML_TEMPLATE, INFO_HTML_TEMPLATE
 from langfuse_k8s.settings.core import PromptPlaygroundSettings
 
 settings = PromptPlaygroundSettings()  # pyright: ignore
@@ -60,6 +61,8 @@ def _initiate_prompt_ui_updates():
     prompt_load_error_update = gr.update(value="")
     prompt_load_error_vis = gr.update(visible=False)
 
+    cached_docs_updates = gr.update(value=None, choices=cache_manager.get_cache_list())
+
     return (
         prompt_txt_update,
         prompt_box_vis,
@@ -79,6 +82,7 @@ def _initiate_prompt_ui_updates():
         schema_vis,
         prompt_load_error_update,  # Added error update
         prompt_load_error_vis,
+        cached_docs_updates,
     )
 
 
@@ -129,6 +133,7 @@ def _load_prompt_contents(
         schema_vis,
         prompt_load_error_update,
         prompt_load_error_vis,
+        cached_docs_updates,
     ) = _initiate_prompt_ui_updates()
 
     try:
@@ -160,6 +165,20 @@ def _load_prompt_contents(
             max_tokens_update = gr.update(
                 value=prompt_config.get("parameters", {}).get("max_output_tokens", 2048)
             )
+            cache_name = prompt_config.get("cached_content", "")
+            cache = cache_manager.get_cache(cache_name)
+            if cache:
+                cached_docs_updates = gr.update(
+                    value=cache_name, choices=cache_manager.get_cache_list()
+                )
+            else:
+                prompt_load_error_update = gr.update(
+                    value=INFO_HTML_TEMPLATE.format(
+                        info_message="Cache not found or expired. Kindly recreate and refresh the page."
+                    ),
+                    visible=True,
+                )
+                prompt_load_error_vis = gr.update(visible=True)
 
             if isinstance(prompt, TextPromptClient):
                 all_contents = [prompt_data]
@@ -239,6 +258,7 @@ def _load_prompt_contents(
         + [prompt_load_error_update]
         + [prompt_load_error_vis]
         + [None]
+        + [cached_docs_updates]
     )
 
 
@@ -275,6 +295,7 @@ def register_load_prompt_handler(ui_components):
     # Assume you add this component to ui_components in layout.py
     prompt_load_error_component = ui_components["error_message"]
     prompt_load_error_vis = ui_components["error_dialog"]
+    cached_docs_dropdown = ui_components["cached_docs_dropdown"]
 
     prompt_dropdown.change(
         fn=_load_prompt_contents,
@@ -302,7 +323,8 @@ def register_load_prompt_handler(ui_components):
         + [schema_components_vis]
         + [prompt_load_error_component]
         + [prompt_load_error_vis]
-        + [run_prompt_output],
+        + [run_prompt_output]
+        + [cached_docs_dropdown],
     ).then(
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[message_components_vis],
@@ -403,6 +425,7 @@ def _run_prompt_with_variants(
             "parameters": {"temperature": temp, "max_output_tokens": max_tokens},
             "schemas": schemas,
             "updated_by": user_email,
+            "cached_content": cached_docs_dropdown,
         }
         session_info = {
             "user_email": user_email,
@@ -412,17 +435,17 @@ def _run_prompt_with_variants(
             langfuse_client, prompt_name, text_prompt, chat_prompt, prompt_config
         )
         llm_input = compile_prompt(prompt, variants)
-        use_cag = (
-            False
+        cached_content = (
+            None
             if cached_docs_dropdown == "" or cached_docs_dropdown is None
-            else True
+            else cached_docs_dropdown
         )
         llm_output = run_llm_wrapper(
             langfuse_client,
             prompt,
             variants,
             session_info=session_info,
-            use_cag=use_cag,
+            cached_content=cached_content,
         )
         if schemas:
             llm_output = reformat_to_pretty_markdown(llm_output)

@@ -151,6 +151,16 @@ sticky_css = """
     justify-content: center !important;
     align-items: center !important;
 }
+
+.gray-button {
+    background-color: #6b7280 !important;
+    color: white !important;
+}
+.gray-button:hover {
+    background-color: #9ca3af !important;
+}
 """
 
 ERROR_HTML_TEMPLATE = '<div style="background-color: #fee2e2; border: 1px solid #ef4444; color: #b91c1c; padding: 0.75rem; border-radius: 0.375rem; font-weight: 500; margin: 0.5rem 0;">⚠️ {error_message}.</div>'
+SUCCESS_HTML_TEMPLATE = '<div style="background-color: #dcfce7; border: 1px solid #22c55e; color: #166534; padding: 0.75rem; border-radius: 0.375rem; font-weight: 500; margin: 0.5rem 0;">✅ {success_message}</div>'
+INFO_HTML_TEMPLATE = '<div style="background-color: #f3f4f6; border: 1px solid #d1d5db; color: #374151; padding: 0.75rem; border-radius: 0.375rem; font-weight: 500; margin: 0.5rem 0;">ℹ️ {info_message}</div>'

@@ -27,4 +27,8 @@ class GCSClient:
     def list_gcs_files(self, prefix: str = "") -> list[str]:
         blobs = self.bucket.list_blobs(prefix=prefix)
 
-        return [blob.name for blob in blobs if blob.name.endswith(".html")]
+        return [
+            blob.name
+            for blob in blobs
+            if blob.name.endswith(".html") or blob.name.endswith(".md")
+        ]

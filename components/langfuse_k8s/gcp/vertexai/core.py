@@ -1,15 +1,8 @@
-import vertexai
-from vertexai.generative_models import GenerativeModel
+from google import genai
+from google.genai import types
 
-# credentials = service_account.Credentials.from_service_account_file(
-#     "/Users/huijia/Documents/Service_Accounts/data-test-warehouse-huijia.json"
-# )
+client = genai.Client(vertexai=True, location="us-central1")
 
-
-vertexai.init(
-    location="us-central1",
-    # location="asia-southeast1",  # , credentials=credentials
-)
 
 MODEL_PRICING = {
     "gemini-2.5-flash-preview-05-20": {
@@ -79,30 +72,31 @@ def calculate_vertexai_response_cost(response, model):
     return usage_details, cost_details
 
 
-def run_vertexai_llm(formatted_prompt, prompt_config: dict):
-    # Run vertex_ai model
-    model = GenerativeModel(prompt_config["model"])
-    if prompt_config.get("schemas"):
-        json_schema = prompt_config.get("schemas")
-        output_instruction = (
-            f"Ensure that your output strictly follows this JSON schema: {json_schema}."
-        )
-        final_formatted_prompt = f"{formatted_prompt} {output_instruction}"
-        response = model.generate_content(
-            final_formatted_prompt, generation_config=prompt_config["parameters"]
-        )
-    else:
-        final_formatted_prompt = formatted_prompt
-        response = model.generate_content(
-            formatted_prompt, generation_config=prompt_config["parameters"]
+def run_vertexai_llm(cache_name: str | None):
+    def wrapper(formatted_prompt, prompt_config: dict):
+        if prompt_config.get("schemas"):
+            json_schema = prompt_config.get("schemas")
+            output_instruction = f"Ensure that your output strictly follows this JSON schema: {json_schema}."
+            formatted_prompt = f"{formatted_prompt} {output_instruction}"
+
+        response = client.models.generate_content(
+            model=prompt_config["model"],
+            contents=formatted_prompt,
+            config=types.GenerateContentConfig(
+                max_output_tokens=prompt_config["parameters"]["max_output_tokens"],
+                temperature=prompt_config["parameters"]["temperature"],
+                cached_content=cache_name,
+            ),
         )
 
-    print(
-        f"Submitted formatted prompt: {final_formatted_prompt}\n with config {prompt_config}"
-    )
+        print(
+            f"Submitted formatted prompt: {formatted_prompt}\n with config {prompt_config}"
+        )
 
-    usage_details, cost_details = calculate_vertexai_response_cost(
-        response, prompt_config["model"]
-    )
+        usage_details, cost_details = calculate_vertexai_response_cost(
+            response, prompt_config["model"]
+        )
 
-    return response.text, usage_details, cost_details
+        return response.text, usage_details, cost_details
+
+    return wrapper

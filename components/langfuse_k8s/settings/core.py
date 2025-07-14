@@ -60,12 +60,17 @@ class PromptPlaygroundSettings(Settings):  # to change to Settings
 
 
 class CAGSettings(Settings):
+    GOOGLE_CLIENT_ID: str
+    GOOGLE_CLIENT_SECRET: str
+    SECRET_KEY: str
+
+    MAX_CACHE_ROWS: int = 20
     GEMINI_MODEL: str = "gemini-2.5-pro-preview-05-06"
     BUCKET_NAME: str = "data_grounding_test"
-    EXPIRE_TIME: str = "2025-12-31T00:00:00"
     MODELS: list[str] = [
         "gemini-2.5-pro-preview-05-06",
         "gemini-2.5-flash-preview-05-20",
-        "gemini-2.0-flash",
+        "gemini-2.0-flash-001",
         "gemini-2.0-flash-lite",
     ]
+    TTL: int = 60 * 60 * 12

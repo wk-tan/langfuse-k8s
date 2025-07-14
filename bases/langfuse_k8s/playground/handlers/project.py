@@ -18,6 +18,7 @@ def _on_project_change(project_name):
     return (
         gr.Dropdown(choices=prompts, value=None),
         gr.Dropdown(choices=datasets, value=None),
+        gr.update(value=None),
     )
 
 
@@ -25,9 +26,10 @@ def register_load_project_handler(ui_components):
     project_dropdown = ui_components["project_dropdown"]
     prompt_dropdown = ui_components["prompt_dropdown"]
     dataset_dropdown = ui_components["dataset_dropdown"]
+    cached_docs_dropdown = ui_components["cached_docs_dropdown"]
 
     project_dropdown.change(
         fn=_on_project_change,
         inputs=project_dropdown,
-        outputs=[prompt_dropdown, dataset_dropdown],
+        outputs=[prompt_dropdown, dataset_dropdown, cached_docs_dropdown],
     )

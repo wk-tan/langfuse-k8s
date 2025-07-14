@@ -280,10 +280,10 @@ def _run_dataset_items(
         id_item_map = {item.id: item for item in dataset.items}
 
         if cached_docs_dropdown == "" or cached_docs_dropdown is None:
-            use_cag = False
+            cached_content = None
             cag_msg = ""
         else:
-            use_cag = True
+            cached_content = cached_docs_dropdown
             cag_msg = f" with knowledge base from {cached_docs_dropdown}"
 
         for i in selected_indices:
@@ -313,7 +313,7 @@ def _run_dataset_items(
                         variables,
                         session_info,
                         trace_id=trace_id,
-                        use_cag=use_cag,
+                        cached_content=cached_content,
                     )
                     if schemas:
                         llm_output = reformat_to_pretty_markdown(llm_output)
