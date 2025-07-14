@@ -65,7 +65,8 @@ jobs:
             LANGFUSE_CLICKHOUSE_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_CLICKHOUSE_PASSWORD/versions/latest
             LANGFUSE_PGQL_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_PASSWORD/versions/latest
             LANGFUSE_PGQL_ROOT_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_ROOT_PASSWORD/versions/latest
-
+            LANGFUSE_ENCRYPTION_KEY:projects//${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_ENCRYPTION_KEY/versions/latest
+            
       - name: "Update Pulumi"
         uses: pulumi/actions@v6
         with:
