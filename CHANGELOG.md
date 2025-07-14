@@ -1,6 +1,28 @@
 # CHANGELOG
 
 
+## v1.1.0 (2025-07-14)
+
+### Bug Fixes
+
+- Semantic release cicd ([#35](https://github.com/Pulsifi/de-langfuse-k8s/pull/35),
+  [`6592038`](https://github.com/Pulsifi/de-langfuse-k8s/commit/6592038a25e04feeabd7422a8681e587ebe3a3ae))
+
+DA-711
+
+### Features
+
+- Add CAG dropdown ([#33](https://github.com/Pulsifi/de-langfuse-k8s/pull/33),
+  [`8818fcf`](https://github.com/Pulsifi/de-langfuse-k8s/commit/8818fcfeeaf637d0e9fda9d184bdd04b7f99d80b))
+
+DA-711
+
+- Bump langfuse version to 3.78.2 ([#34](https://github.com/Pulsifi/de-langfuse-k8s/pull/34),
+  [`f66edbd`](https://github.com/Pulsifi/de-langfuse-k8s/commit/f66edbd5903d702faabbdf7b1acaaa16b0a94d4d))
+
+DA-715
+
+
 ## v1.0.0 (2025-06-30)
 
 ### Features
