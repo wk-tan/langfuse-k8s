@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.2.1 (2025-07-14)
+
+### Bug Fixes
+
+- **ci**: Add missing env var in prod cicd
+  ([#37](https://github.com/Pulsifi/de-langfuse-k8s/pull/37),
+  [`a755ad2`](https://github.com/Pulsifi/de-langfuse-k8s/commit/a755ad200c55ae2394864a46656494d8158aeb3f))
+
+DA-715
+
+
 ## v1.2.0 (2025-07-14)
 
 ### Features
