@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.2.3 (2025-07-28)
+
+### Bug Fixes
+
+- Model dropdown value error ([#39](https://github.com/Pulsifi/de-langfuse-k8s/pull/39),
+  [`01ddbea`](https://github.com/Pulsifi/de-langfuse-k8s/commit/01ddbea7c69ded2c1d7518deafd688fb72f231c1))
+
+DA-731
+
+
 ## v1.2.2 (2025-07-14)
 
 ### Bug Fixes
