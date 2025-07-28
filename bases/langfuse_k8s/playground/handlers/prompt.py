@@ -165,20 +165,21 @@ def _load_prompt_contents(
             max_tokens_update = gr.update(
                 value=prompt_config.get("parameters", {}).get("max_output_tokens", 2048)
             )
-            cache_name = prompt_config.get("cached_content", "")
-            cache = cache_manager.get_cache(cache_name)
-            if cache:
-                cached_docs_updates = gr.update(
-                    value=cache_name, choices=cache_manager.get_cache_list()
-                )
-            else:
-                prompt_load_error_update = gr.update(
-                    value=INFO_HTML_TEMPLATE.format(
-                        info_message="Cache not found or expired. Kindly recreate and refresh the page."
-                    ),
-                    visible=True,
-                )
-                prompt_load_error_vis = gr.update(visible=True)
+            cache_name = prompt_config.get("cached_content", None)
+            if cache_name:
+                cache = cache_manager.get_cache(cache_name)
+                if cache:
+                    cached_docs_updates = gr.update(
+                        value=cache_name, choices=cache_manager.get_cache_list()
+                    )
+                else:
+                    prompt_load_error_update = gr.update(
+                        value=INFO_HTML_TEMPLATE.format(
+                            info_message="Cache not found or expired. Kindly recreate and refresh the page."
+                        ),
+                        visible=True,
+                    )
+                    prompt_load_error_vis = gr.update(visible=True)
 
             if isinstance(prompt, TextPromptClient):
                 all_contents = [prompt_data]
