@@ -62,3 +62,12 @@ class DatasetRow:
     checkbox: gr.Checkbox
     item_id: gr.HTML
     row_cells: list[DatasetRowCell]
+
+
+@dataclass
+class UpstreamPromptRow:
+    row: gr.Row
+    prompt_dropdown: gr.Dropdown
+    output_dropdown: gr.Dropdown
+    variable_name: gr.HTML
+    delete_btn: gr.Button

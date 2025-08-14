@@ -6,8 +6,13 @@ from langfuse_k8s.langfuse.client import get_langfuse_client
 from langfuse_k8s.langfuse.core import (
     compile_prompt,
     create_prompt_version_if_updated,
+    get_trace_output,
+    get_traces,
+    list_prompts,
 )
 from langfuse_k8s.playground.handlers.common import (
+    disable_variant_keys_if_upstream,
+    format_upstream_prompt_var_name,
     reformat_to_pretty_markdown,
     run_llm_wrapper,
     unpack_list_by_sizes,
@@ -62,6 +67,14 @@ def _initiate_prompt_ui_updates():
     prompt_load_error_vis = gr.update(visible=False)
 
     cached_docs_updates = gr.update(value=None, choices=cache_manager.get_cache_list())
+    uptream_prompts_name_updates = [
+        gr.Dropdown(choices=[], value=None)
+    ] * settings.MAX_UPSTREAM_PROMPTS
+    upstream_prompt_output_updates = [
+        gr.Dropdown(choices=[], value=None)
+        for _ in range(settings.MAX_UPSTREAM_PROMPTS)
+    ]
+    upstream_vis = [False] * settings.MAX_UPSTREAM_PROMPTS
 
     return (
         prompt_txt_update,
@@ -83,6 +96,9 @@ def _initiate_prompt_ui_updates():
         prompt_load_error_update,  # Added error update
         prompt_load_error_vis,
         cached_docs_updates,
+        uptream_prompts_name_updates,
+        upstream_prompt_output_updates,
+        upstream_vis,
     )
 
 
@@ -134,6 +150,9 @@ def _load_prompt_contents(
         prompt_load_error_update,
         prompt_load_error_vis,
         cached_docs_updates,
+        upstream_prompt_name_updates,
+        upstream_prompt_output_updates,
+        upstream_vis,
     ) = _initiate_prompt_ui_updates()
 
     try:
@@ -181,6 +200,41 @@ def _load_prompt_contents(
                     )
                     prompt_load_error_vis = gr.update(visible=True)
 
+            prompts = list_prompts(langfuse_client)
+            upstream_prompt_choices = [p for p in prompts if p != prompt_name]
+
+            if prompt_config.get("upstream_prompts"):
+                upstream_idx = 0
+                for i, row in enumerate(prompt_config["upstream_prompts"]):
+                    if i < settings.MAX_UPSTREAM_PROMPTS:
+                        upstream_prompt_name_updates[i] = gr.Dropdown(
+                            choices=upstream_prompt_choices, value=row["prompt_name"]
+                        )
+                        upstream_prompt_output_traces = get_traces(
+                            langfuse_client, row["prompt_name"]
+                        )
+                        if row["trace_id"] in upstream_prompt_output_traces:
+                            output_trace_id = row["trace_id"]
+                        else:
+                            output_trace_id = None
+                        upstream_prompt_output_updates[i] = gr.Dropdown(
+                            choices=upstream_prompt_output_traces,
+                            value=output_trace_id,
+                        )
+                        upstream_vis[i] = True
+                        upstream_idx = i + 1  # Keep track of last used index + 1
+                    else:
+                        break  # Stop if we exceed max rows
+                for j in range(upstream_idx, settings.MAX_UPSTREAM_PROMPTS):
+                    upstream_prompt_name_updates[j] = gr.Dropdown(
+                        choices=upstream_prompt_choices, value=None
+                    )
+                    upstream_vis[j] = False
+            else:
+                upstream_prompt_name_updates = [
+                    gr.Dropdown(choices=upstream_prompt_choices, value=None)
+                ] * settings.MAX_UPSTREAM_PROMPTS
+
             if isinstance(prompt, TextPromptClient):
                 all_contents = [prompt_data]
                 message_vis = [False] * settings.MAX_MESSAGE_ROWS
@@ -213,6 +267,8 @@ def _load_prompt_contents(
                     var_vis,
                 )
             )
+
+            # TODO: var
 
             if prompt_config.get("schemas"):
                 schema_idx = 0
@@ -260,6 +316,9 @@ def _load_prompt_contents(
         + [prompt_load_error_vis]
         + [None]
         + [cached_docs_updates]
+        + upstream_prompt_name_updates
+        + upstream_prompt_output_updates
+        + [upstream_vis]
     )
 
 
@@ -298,6 +357,9 @@ def register_load_prompt_handler(ui_components):
     prompt_load_error_vis = ui_components["error_dialog"]
     cached_docs_dropdown = ui_components["cached_docs_dropdown"]
 
+    upstream_components = ui_components["upstream_components"]
+    upstream_components_vis = ui_components["upstream_components_vis"]
+
     prompt_dropdown.change(
         fn=_load_prompt_contents,
         inputs=[project_dropdown, prompt_dropdown]
@@ -325,7 +387,11 @@ def register_load_prompt_handler(ui_components):
         + [prompt_load_error_component]
         + [prompt_load_error_vis]
         + [run_prompt_output]
-        + [cached_docs_dropdown],
+        + [cached_docs_dropdown]
+        + [u.prompt_dropdown for u in upstream_components]
+        + [u.output_dropdown for u in upstream_components]
+        + [upstream_components_vis],
+        api_name=False,
     ).then(
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[message_components_vis],
@@ -338,6 +404,10 @@ def register_load_prompt_handler(ui_components):
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[schema_components_vis],
         outputs=[schema.row for schema in schema_components],
+    ).then(
+        fn=lambda visibility: [gr.update(visible=v) for v in visibility],
+        inputs=[upstream_components_vis],
+        outputs=[upstream.row for upstream in upstream_components],
     )
 
 
@@ -381,18 +451,27 @@ def _run_prompt_with_variants(
     """
     user_email = request.session.get("user", {}).get("email") if request else None
 
-    contents, roles, var_keys, var_values, schema_keys, schema_values = (
-        unpack_list_by_sizes(
-            args,
-            sizes=[
-                settings.MAX_MESSAGE_ROWS,
-                settings.MAX_MESSAGE_ROWS,
-                settings.MAX_VARIANT_ROWS,
-                settings.MAX_VARIANT_ROWS,
-                settings.MAX_SCHEMA_ROWS,
-                settings.MAX_SCHEMA_ROWS,
-            ],
-        )
+    (
+        contents,
+        roles,
+        var_keys,
+        var_values,
+        schema_keys,
+        schema_values,
+        upstream_prompt_names,
+        upstream_output_ids,
+    ) = unpack_list_by_sizes(
+        args,
+        sizes=[
+            settings.MAX_MESSAGE_ROWS,
+            settings.MAX_MESSAGE_ROWS,
+            settings.MAX_VARIANT_ROWS,
+            settings.MAX_VARIANT_ROWS,
+            settings.MAX_SCHEMA_ROWS,
+            settings.MAX_SCHEMA_ROWS,
+            settings.MAX_UPSTREAM_PROMPTS,
+            settings.MAX_UPSTREAM_PROMPTS,
+        ],
     )
 
     chat_prompt = [
@@ -402,6 +481,7 @@ def _run_prompt_with_variants(
     ]
     variants = {k: v for k, v in zip(var_keys, var_values) if k and k.strip()}
     schemas = {k: v for k, v in zip(schema_keys, schema_values) if k and k.strip()}
+
     # print("Chat prompt:", chat_prompt, "\nText prompt:", text_prompt)
 
     try:
@@ -413,6 +493,13 @@ def _run_prompt_with_variants(
 
         project_config = settings.get_langfuse_config()[project_name]
         langfuse_client = get_langfuse_client(project_name, project_config)
+
+        upstream_outputs = {
+            format_upstream_prompt_var_name(k): get_trace_output(langfuse_client, v)
+            for k, v in zip(upstream_prompt_names, upstream_output_ids)
+            if k and k.strip()
+        }
+        variants.update(upstream_outputs)
 
         for k, v in variants.items():
             if k and not v:
@@ -427,6 +514,11 @@ def _run_prompt_with_variants(
             "schemas": schemas,
             "updated_by": user_email,
             "cached_content": cached_docs_dropdown,
+            "upstream_prompts": [
+                {"prompt_name": k, "trace_id": v}
+                for k, v in zip(upstream_prompt_names, upstream_output_ids)
+                if k and k.strip()
+            ],
         }
         session_info = {
             "user_email": user_email,
@@ -504,6 +596,8 @@ def register_run_prompt_handler(ui_components):
 
     cached_docs_dropdown = ui_components["cached_docs_dropdown"]
 
+    upstream_components = ui_components["upstream_components"]
+
     run_button.click(
         fn=_run_prompt_with_variants,
         inputs=[
@@ -521,6 +615,50 @@ def register_run_prompt_handler(ui_components):
         + [v.key for v in variant_components]
         + [v.value for v in variant_components]
         + [s.key for s in schema_components]
-        + [s.value for s in schema_components],
+        + [s.value for s in schema_components]
+        + [u.prompt_dropdown for u in upstream_components]
+        + [u.output_dropdown for u in upstream_components],
         outputs=[run_prompt_output, error_message, error_dialog],
+        api_name=False,
     )
+
+
+def register_upstream_prompt_handler(ui_components):
+    project_dropdown = ui_components["project_dropdown"]
+
+    upstream_components = ui_components["upstream_components"]
+    variant_components = ui_components["variant_components"]
+
+    def handle_upstream_prompt_change(project_name, upstream_prompt):
+        """Update output dropdown choices when upstream prompt changes."""
+        if upstream_prompt:
+            project_config = settings.get_langfuse_config()[project_name]
+            langfuse_client = get_langfuse_client(project_name, project_config)
+            trace_ids = get_traces(langfuse_client, upstream_prompt)
+            upstream_prompt_var_name = format_upstream_prompt_var_name(upstream_prompt)
+            return gr.update(choices=trace_ids), gr.update(
+                value=f"<div class='text-sm text-slate-600 mt-1'>Maps to: <code>{{{{{upstream_prompt_var_name}}}}}</code></div>"
+            )
+        else:
+            return gr.update(choices=[], value=None), gr.update()
+
+    for upstream in upstream_components:
+        upstream.prompt_dropdown.change(
+            fn=handle_upstream_prompt_change,
+            inputs=[
+                project_dropdown,
+                upstream.prompt_dropdown,
+            ],
+            outputs=[
+                upstream.output_dropdown,
+                upstream.variable_name,
+            ],
+            api_name=False,
+        ).then(
+            fn=disable_variant_keys_if_upstream,
+            inputs=[upstream.prompt_dropdown]
+            + [v.key for v in variant_components]
+            + [v.value for v in variant_components],
+            outputs=[v.value for v in variant_components],
+            api_name=False,
+        )

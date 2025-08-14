@@ -117,7 +117,7 @@ def wrap_langfuse_llm_run(
         name="playground-llm-run",  # Or derive a more specific name
         user_id=session_info.get("user_email", "anonymous"),
         session_id=session_info.get("session_id"),
-        tags=[prompt.name, prompt.config["model"]],
+        tags=[prompt.name, prompt.version, prompt.config["model"]],
         input=variants,
     )
 
@@ -147,6 +147,17 @@ def wrap_langfuse_llm_run(
     # langfuse.flush() # Optional: uncomment if immediate flushing is critical
 
     return output_text
+
+
+def get_traces(langfuse_client, prompt_name):
+    traces = langfuse_client.fetch_traces(tags=[prompt_name])
+    trace_ids = [t.id for t in traces.data]
+    return trace_ids
+
+
+def get_trace_output(client, trace_id):
+    trace = client.fetch_trace(trace_id)
+    return trace.data.output
 
 
 # @observe()

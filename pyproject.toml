@@ -16,7 +16,7 @@ dependencies = [
     "gradio>=5.25.2",
     "html2text>=2025.4.15",
     "itsdangerous>=2.2.0",
-    "langfuse>=2.60.3",
+    "langfuse==2.60.9",
     "pydantic-settings>=2.9.1",
 ]
 

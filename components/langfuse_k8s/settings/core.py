@@ -31,6 +31,7 @@ class PromptPlaygroundSettings(Settings):  # to change to Settings
     MAX_DATASET_COLUMNS: int = 50
     MAX_DATASET_ROWS: int = 30
     MAX_DATASET_ITEM_CHAR: int = 500
+    MAX_UPSTREAM_PROMPTS: int = 5
 
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str

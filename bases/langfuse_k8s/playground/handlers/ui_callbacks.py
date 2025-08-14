@@ -49,9 +49,7 @@ def _setup_cache_panel_ui(ui_components):
         return gr.Dropdown(choices=cache_names, value=None)
 
     cache_refresh_btn.click(
-        fn=load_cache_list,
-        inputs=[],
-        outputs=cached_docs_dropdown,
+        fn=load_cache_list, inputs=[], outputs=cached_docs_dropdown, api_name=False
     )
 
     def load_cache_model(cached_docs_dropdown, model_dropdown):
@@ -99,6 +97,7 @@ def _setup_cache_panel_ui(ui_components):
         fn=load_cache_model,
         inputs=[cached_docs_dropdown, model_dropdown],
         outputs=[model_dropdown, error_message, error_dialog],
+        api_name=False,
     )
 
 
@@ -186,6 +185,7 @@ def _setup_variant_panel_ui(ui_components):
         + variant_values
         + [variant_components_vis],
         outputs=variant_keys + variant_values + [variant_components_vis],
+        api_name=False,
     ).then(
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[variant_components_vis],
@@ -200,6 +200,7 @@ def _setup_variant_panel_ui(ui_components):
             + variant_values
             + [variant_components_vis],
             outputs=variant_keys + variant_values + [variant_components_vis],
+            api_name=False,
         ).then(
             fn=lambda visibility: [gr.update(visible=v) for v in visibility],
             inputs=[variant_components_vis],
@@ -225,6 +226,7 @@ def _setup_prompt_panel_ui(ui_components):  # UI
         fn=add_row_ui,
         inputs=[message_components_vis],
         outputs=[message_components_vis],
+        api_name=False,
     ).then(
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[message_components_vis],
@@ -259,6 +261,7 @@ def _setup_prompt_panel_ui(ui_components):  # UI
                 msg.labels,
                 message_components_vis,
             ],
+            api_name=False,
         )
 
     def swap_message_row(msg_roles, msg_contents):
@@ -277,6 +280,7 @@ def _setup_prompt_panel_ui(ui_components):  # UI
                 inputs=inputs_outputs,
                 outputs=inputs_outputs,
                 show_progress="hidden",
+                api_name=False,
             )
 
         if i != len(message_components) - 1:
@@ -292,6 +296,7 @@ def _setup_prompt_panel_ui(ui_components):  # UI
                 inputs=inputs_outputs,
                 outputs=inputs_outputs,
                 show_progress="hidden",
+                api_name=False,
             )
 
 
@@ -313,6 +318,7 @@ def _setup_schema_panel_ui(ui_components):
         fn=add_row_ui,
         inputs=[schema_components_vis],
         outputs=[schema_components_vis],
+        api_name=False,
     ).then(
         fn=lambda visibility: [gr.update(visible=v) for v in visibility],
         inputs=[schema_components_vis],
@@ -343,6 +349,71 @@ def _setup_schema_panel_ui(ui_components):
                 schema.value,
                 schema_components_vis,
             ],
+            api_name=False,
+        )
+
+
+def _setup_upstream_panel_ui(ui_components):
+    """Sets up Gradio event handlers for the upstream prompts panel.
+
+    Handles add/delete operations for upstream prompt rows and manages
+    visibility state similar to other panel components.
+
+    Args:
+        ui_components: A dictionary containing relevant Gradio UI components.
+    """
+    add_upstream_btn = ui_components["add_upstream_btn"]
+    upstream_components = ui_components["upstream_components"]
+    upstream_components_vis = ui_components["upstream_components_vis"]
+
+    def add_row_ui(visibility_states):
+        """Generic function to make the next hidden row visible."""
+        for i, v in enumerate(visibility_states):
+            if not v:
+                visibility_states[i] = True
+                break
+        return visibility_states
+
+    add_upstream_btn.click(
+        fn=add_row_ui,
+        inputs=[upstream_components_vis],
+        outputs=[upstream_components_vis],
+        api_name=False,
+    ).then(
+        fn=lambda visibility: [gr.update(visible=v) for v in visibility],
+        inputs=[upstream_components_vis],
+        outputs=[upstream.row for upstream in upstream_components],
+    )
+
+    def delete_row_ui(index, visibility_states):
+        """Generic function to hide a row and update state."""
+        if 0 <= index < len(visibility_states):
+            visibility_states[index] = False
+            return visibility_states
+        else:
+            return visibility_states
+
+    # Delete buttons
+    for i, upstream in enumerate(upstream_components):
+        upstream.delete_btn.click(
+            fn=lambda states, index=i: (
+                gr.update(visible=False),
+                gr.update(value=None),  # Reset prompt dropdown
+                gr.update(value=None),  # Reset output dropdown
+                gr.update(
+                    value=f"<div class='text-sm text-slate-600 mt-1'>Maps to: <code>{{{{upstream_{index + 1}}}}}</code></div>"
+                ),  # Reset variable name
+                delete_row_ui(index, states),
+            ),
+            inputs=[upstream_components_vis],
+            outputs=[
+                upstream.row,
+                upstream.prompt_dropdown,
+                upstream.output_dropdown,
+                upstream.variable_name,
+                upstream_components_vis,
+            ],
+            api_name=False,
         )
 
 
@@ -351,3 +422,4 @@ def register_prompt_ui_callbacks(ui_components):
     _setup_prompt_panel_ui(ui_components)
     _setup_schema_panel_ui(ui_components)
     _setup_cache_panel_ui(ui_components)
+    _setup_upstream_panel_ui(ui_components)

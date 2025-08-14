@@ -8,8 +8,10 @@ from langfuse_k8s.langfuse.client import get_langfuse_client
 from langfuse_k8s.langfuse.core import (
     compile_prompt,
     create_prompt_version_if_updated,
+    get_trace_output,
 )
 from langfuse_k8s.playground.handlers.common import (
+    format_upstream_prompt_var_name,
     format_variable_list,
     reformat_to_pretty_markdown,
     reorder_header_keys,
@@ -218,6 +220,8 @@ def _run_dataset_items(
         var_keys,
         schema_keys,
         schema_values,
+        upstream_prompt_names,
+        upstream_output_ids,
     ) = unpack_list_by_sizes(
         args,
         sizes=[
@@ -228,6 +232,8 @@ def _run_dataset_items(
             settings.MAX_VARIANT_ROWS,
             settings.MAX_SCHEMA_ROWS,
             settings.MAX_SCHEMA_ROWS,
+            settings.MAX_UPSTREAM_PROMPTS,
+            settings.MAX_UPSTREAM_PROMPTS,
         ],
     )
 
@@ -263,6 +269,11 @@ def _run_dataset_items(
             "parameters": {"temperature": temp, "max_output_tokens": max_tokens},
             "schemas": schemas,
             "updated_by": user_email,
+            "upstream_prompts": [
+                {"prompt_name": k, "trace_id": v}
+                for k, v in zip(upstream_prompt_names, upstream_output_ids)
+                if k and k.strip()
+            ],
         }
 
         session_info = {
@@ -290,6 +301,13 @@ def _run_dataset_items(
             item_id = items_ids[i]
             dataset_item = id_item_map[item_id]
             variables = dataset_item.input
+
+            upstream_outputs = {
+                format_upstream_prompt_var_name(k): get_trace_output(langfuse_client, v)
+                for k, v in zip(upstream_prompt_names, upstream_output_ids)
+                if k and k.strip()
+            }
+            variables.update(upstream_outputs)
 
             missing_key = set(var_keys) - set(variables.keys())
 
@@ -372,6 +390,7 @@ def register_load_dataset_handler(ui_components):
         + [rc.cell for r in dataset_item_rows for rc in r.row_cells]
         + [rc.cell_column for r in dataset_item_rows for rc in r.row_cells]
         + [r.item_id for r in dataset_item_rows],
+        api_name=False,
     ).then(
         fn=lambda visible: [gr.update(visible=v) for v in visible],
         inputs=dataset_item_row_vis,
@@ -382,6 +401,7 @@ def register_load_dataset_handler(ui_components):
         fn=lambda sel, visible: [gr.update(value=sel & v) for v in visible],
         inputs=[dataset_select_all] + [dataset_item_row_vis],
         outputs=[r.checkbox for r in dataset_item_rows],
+        api_name=False,
     )
 
 
@@ -417,6 +437,9 @@ def register_run_dataset_handler(ui_components):
     run_dataset_msg = ui_components["run_dataset_msg"]
     run_dataset_output = ui_components["run_dataset_output"]
     cached_docs_dropdown = ui_components["cached_docs_dropdown"]
+
+    upstream_components = ui_components["upstream_components"]
+
     # Connect run tests button to all checkboxes
     run_tests_btn.click(
         fn=_run_dataset_items,
@@ -437,6 +460,9 @@ def register_run_dataset_handler(ui_components):
         + [d.item_id for d in dataset_item_rows]
         + [v.key for v in variant_components]
         + [s.key for s in schema_components]
-        + [s.value for s in schema_components],
+        + [s.value for s in schema_components]
+        + [u.prompt_dropdown for u in upstream_components]
+        + [u.output_dropdown for u in upstream_components],
         outputs=[run_dataset_msg, run_dataset_output],
+        api_name=False,
     )

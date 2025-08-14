@@ -11,6 +11,7 @@ from langfuse_k8s.playground.handlers.project import register_load_project_handl
 from langfuse_k8s.playground.handlers.prompt import (
     register_load_prompt_handler,
     register_run_prompt_handler,
+    register_upstream_prompt_handler,
 )
 from langfuse_k8s.playground.handlers.ui_callbacks import register_prompt_ui_callbacks
 from langfuse_k8s.playground.helper import auth
@@ -42,6 +43,7 @@ with gr.Blocks(theme=tailwind_theme, css=sticky_css) as playground_app:
 
     register_load_project_handler(ui_components)
     register_load_prompt_handler(ui_components)
+    register_upstream_prompt_handler(ui_components)
     register_run_prompt_handler(ui_components)
     register_load_dataset_handler(ui_components)
     register_run_dataset_handler(ui_components)

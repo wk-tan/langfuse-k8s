@@ -6,6 +6,7 @@ from langfuse_k8s.playground.ui.schema import (
     DatasetRowCell,
     SchemaRow,
     TextPrompt,
+    UpstreamPromptRow,
     VariantRow,
 )
 from langfuse_k8s.settings.core import PromptPlaygroundSettings
@@ -118,6 +119,9 @@ def create_playground_ui():
                         variant_components,
                         cached_docs_dropdown,
                         cache_refresh_btn,
+                        upstream_components,
+                        upstream_components_vis,
+                        add_upstream_btn,
                     ) = _create_settings_panel()
 
                     # Store the unpacked components in the global lists
@@ -254,6 +258,9 @@ def create_playground_ui():
         "variant_components_vis": variant_components_vis,
         "cached_docs_dropdown": cached_docs_dropdown,
         "cache_refresh_btn": cache_refresh_btn,
+        "upstream_components": upstream_components,
+        "upstream_components_vis": upstream_components_vis,
+        "add_upstream_btn": add_upstream_btn,
     }
 
 
@@ -383,6 +390,94 @@ def _create_settings_panel():
             )
         return VariantRow(row=row, key=key, value=value)
 
+    def create_upstream_prompt_row(index=0, visible=False):
+        """Creates UI components for a single upstream prompt row."""
+        with gr.Row(
+            elem_classes=[
+                "upstream-row",
+                "mb-2",
+                "items-center",
+                "gap-2",
+                "p-3",
+                "border",
+                "border-gray-200",
+                "rounded-md",
+                "bg-gray-50",
+            ],
+            visible=visible,
+        ) as row:
+            with gr.Column(scale=10):
+                with gr.Row():
+                    prompt_dropdown = gr.Dropdown(
+                        choices=[],  # Will be populated dynamically
+                        value=None,
+                        label="Prompt",
+                        container=True,
+                        interactive=True,
+                        scale=1,
+                        elem_id=f"upstream_prompt_{index}",
+                    )
+                    output_dropdown = gr.Dropdown(
+                        choices=[("Latest", "latest")],  # Default option
+                        value="latest",
+                        label="Output",
+                        container=True,
+                        interactive=True,
+                        scale=1,
+                        elem_id=f"upstream_output_{index}",
+                    )
+
+                variable_name = gr.HTML(
+                    value=f"<div class='text-sm text-slate-600 mt-1'>Maps to: <code>{{{{upstream_{index + 1}}}}}</code></div>",
+                    elem_classes=["variable-mapping"],
+                )
+
+            with gr.Column(scale=1, min_width=80):
+                delete_btn = gr.Button(
+                    "✕",
+                    size="sm",
+                    elem_classes=[
+                        "delete-btn",
+                        "text-red-500",
+                        "hover:text-red-700",
+                        "w-full",
+                    ],
+                    elem_id=f"delete_upstream_{index}",
+                )
+
+        return UpstreamPromptRow(
+            row=row,
+            prompt_dropdown=prompt_dropdown,
+            output_dropdown=output_dropdown,
+            variable_name=variable_name,
+            delete_btn=delete_btn,
+        )
+
+    def create_upstream_prompts_section():
+        """Creates the complete upstream prompts UI section."""
+
+        with gr.Column(elem_classes=["upstream-prompts-section"]):
+            gr.Markdown("### Upstream Prompts")
+
+            upstream_group = gr.Column(elem_id="upstream_group")
+            with upstream_group:
+                upstream_components = [
+                    create_upstream_prompt_row(i, visible=False)
+                    for i in range(settings.MAX_UPSTREAM_PROMPTS)
+                ]
+
+                with gr.Row(elem_classes=["mb-4"]):
+                    add_upstream_btn = gr.Button(
+                        "+ Add Upstream Prompt",
+                        variant="secondary",
+                        size="sm",
+                        elem_classes=["add-upstream-btn"],
+                    )
+
+            upstream_components_vis = gr.State([False] * 5)
+
+            return upstream_components, upstream_components_vis, add_upstream_btn
+
     with gr.Column(elem_classes="settings-panel"):
         with gr.Tabs():
             with gr.Tab("Model"):
@@ -488,6 +583,11 @@ def _create_settings_panel():
                         for i in range(settings.MAX_VARIANT_ROWS)
                     ]
 
+            with gr.Tab("Dependencies"):
+                upstream_components, upstream_components_vis, add_upstream_btn = (
+                    create_upstream_prompts_section()
+                )
+
     return (
         provider_dropdown,
         model_dropdown,
@@ -498,4 +598,7 @@ def _create_settings_panel():
         variant_components,
         cached_docs_dropdown,
         cache_refresh_btn,
+        upstream_components,
+        upstream_components_vis,
+        add_upstream_btn,
     )

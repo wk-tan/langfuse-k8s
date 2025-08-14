@@ -32,4 +32,5 @@ def register_load_project_handler(ui_components):
         fn=_on_project_change,
         inputs=project_dropdown,
         outputs=[prompt_dropdown, dataset_dropdown, cached_docs_dropdown],
+        api_name=False,
     )

@@ -196,3 +196,36 @@ def update_variants_from_all_messages(
             variant_visibilities[idx] = False
 
     return update_keys, update_values, variant_visibilities
+
+
+def format_upstream_prompt_var_name(prompt_name):
+    return f"upstream_{prompt_name.replace('-', '_')}"
+
+
+def disable_variant_keys_if_upstream(upstream_prompt_name, *args):
+    variant_keys, variant_values = unpack_list_by_sizes(
+        args,
+        sizes=[
+            settings.MAX_VARIANT_ROWS,
+            settings.MAX_VARIANT_ROWS,
+        ],
+    )
+
+    update_var_values = variant_values
+    if upstream_prompt_name:
+        for i, (k, v) in enumerate(zip(variant_keys, variant_values)):
+            if k == format_upstream_prompt_var_name(upstream_prompt_name):
+                update_var_values[i] = gr.update(
+                    value="", placeholder="Set by upstream prompt", interactive=False
+                )
+            else:
+                update_var_values[i] = gr.update(
+                    value=v, placeholder="Value", interactive=True
+                )
+
+    else:
+        update_var_values = [
+            gr.update(placeholder="Value", interactive=True)
+        ] * settings.MAX_VARIANT_ROWS
+
+    return update_var_values
