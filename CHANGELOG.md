@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.3.0 (2025-08-14)
+
+### Features
+
+- Add upstream prompt dependencies ([#40](https://github.com/Pulsifi/de-langfuse-k8s/pull/40),
+  [`1e6484f`](https://github.com/Pulsifi/de-langfuse-k8s/commit/1e6484f11d4968671b69cee5ea8d5e6da7241ad4))
+
+DA-712
+
+
 ## v1.2.3 (2025-07-28)
 
 ### Bug Fixes
