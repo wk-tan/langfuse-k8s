@@ -26,9 +26,7 @@ COPY components/langfuse_k8s/gcp langfuse_k8s/gcp
 
 COPY bases/langfuse_k8s/playground langfuse_k8s/playground
 
-RUN mv langfuse_k8s/playground/core.py core.py
-
 EXPOSE 8080
 
 ENV PATH="/app/.venv/bin:$PATH"
-CMD ["uv", "run", "--no-project", "uvicorn", "core:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uv", "run", "--no-project", "python", "-m", "langfuse_k8s.playground.main"]

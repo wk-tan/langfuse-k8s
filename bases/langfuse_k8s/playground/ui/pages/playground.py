@@ -1,0 +1,560 @@
+"""
+NiceGUI Prompt Playground - Refactored Component Architecture
+
+A modern, component-based approach to the prompt playground with:
+- Cleaner separation of concerns
+- Reusable UI components
+- Better maintainability
+- Simpler state management
+"""
+
+from typing import Any, Dict, List, Optional
+
+# Import auth manager
+from langfuse_k8s.playground.core.auth.manager import auth_manager
+from langfuse_k8s.playground.core.services import prompt_service
+
+# Import configuration
+from langfuse_k8s.playground.core.services.cache_service import cache_service
+
+# Import services
+from langfuse_k8s.playground.core.services.dataset_service import dataset_service
+
+# Import UI components
+from langfuse_k8s.playground.ui.components.dataset_panel import DatasetPanel
+from langfuse_k8s.playground.ui.components.message_editor import MessageEditor
+from langfuse_k8s.playground.ui.components.model_settings import ModelSettings
+from langfuse_k8s.playground.ui.components.project_selector import ProjectSelector
+from langfuse_k8s.playground.ui.components.variables_panel import VariablesPanel
+from nicegui import ui
+
+
+class PromptPlayground:
+    """Main orchestrator for the prompt playground interface."""
+
+    def __init__(self):
+        # Initialize components
+        self.project_selector = ProjectSelector(
+            on_project_change=self.on_project_change,
+            on_prompt_change=self.on_prompt_change,
+        )
+        self.model_settings = ModelSettings(
+            on_settings_change=self.on_model_settings_change
+        )
+        self.message_editor = MessageEditor(on_messages_change=self.on_messages_change)
+        self.variables_panel = VariablesPanel(
+            on_variables_change=self.on_variables_change
+        )
+        self.dataset_panel = DatasetPanel(
+            on_run_tests=self.on_dataset_run_tests,
+            get_current_project=self.get_current_project,
+        )
+
+        # Current state
+        self.current_cached_doc: Optional[str] = None
+        self.schema_items: List[Dict[str, str]] = []
+
+        # UI elements for input/output display
+        self.input_display: Optional[ui.markdown] = None
+        self.output_display: Optional[ui.markdown] = None
+        self.cached_docs_select: Optional[ui.select] = None
+        self._running_notification: Optional[Any] = None
+
+    def on_project_change(self, project_name: Optional[str]):
+        """Handle project selection change."""
+        # Clear current prompt data when project changes
+        self.message_editor.clear_messages()
+        self.variables_panel.clear_variables()
+
+        # Update cache options for new project
+        self.refresh_cache_options()
+
+        # Update dataset options for new project
+        dataset_options = self.project_selector.get_dataset_options()
+        self.dataset_panel.set_dataset_options(dataset_options)
+
+    def on_prompt_change(self, project_name: str, prompt_name: str):
+        """Handle prompt selection change."""
+        self.load_prompt_content(project_name, prompt_name)
+
+    def on_model_settings_change(self, config: Dict[str, Any]):
+        """Handle model settings change."""
+        # Model settings are managed by the component, just pass through
+        pass
+
+    def on_messages_change(self, messages: List[Dict[str, str]]):
+        """Handle messages change."""
+        # Update variables when messages change
+        self.variables_panel.detect_variables_from_messages(messages)
+
+    def on_variables_change(self, variables: Dict[str, str]):
+        """Handle variables change."""
+        # Variables are managed by the component, just pass through
+        pass
+
+    def get_current_project(self) -> Optional[str]:
+        """Get the current project name for dataset panel."""
+        selection = self.project_selector.get_current_selection()
+        return selection.get("project")
+
+    def _validate_and_set_cache(self, cached_content: Optional[str], context: str = "loading") -> Optional[str]:
+        """
+        Unified cache validation and handling.
+        
+        Args:
+            cached_content: Cache key to validate
+            context: Context for notifications ("loading" or "running")
+            
+        Returns:
+            Valid cache key or None if invalid
+        """
+        if not cached_content:
+            return None
+            
+        is_valid, status_msg, cache_info = cache_service.validate_cache(cached_content)
+        
+        if is_valid:
+            if context == "loading":
+                ui.notify(f"✅ Cache validated: {status_msg}", type="positive")
+            elif context == "running":
+                ui.notify(f"✅ Using cache: {cache_info.get('display_name', 'Unknown')}", type="info")
+            return cached_content
+        else:
+            # Cache is invalid - clear it
+            self.current_cached_doc = None
+            if self.cached_docs_select:
+                self.cached_docs_select.value = None
+            
+            # Show appropriate warning based on context
+            if context == "loading":
+                ui.notify(f"⚠️ Cache invalid during load: {status_msg}", type="warning", timeout=3000)
+            else:
+                ui.notify(f"⚠️ Cache invalid, running without cache: {status_msg}", type="warning", timeout=3000)
+            
+            return None
+
+    def on_dataset_run_tests(self, selected_row_indices: List[int]):
+        """Handle dataset test execution from dataset panel."""
+        try:
+            # Get current selections
+            selection = self.project_selector.get_current_selection()
+            if not selection["project"]:
+                raise ValueError("No project selected")
+            if not selection["prompt"]:
+                raise ValueError("No prompt selected")
+
+            if not selected_row_indices:
+                raise ValueError("No dataset items selected")
+
+            # Get current state from components
+            messages = self.message_editor.get_non_empty_messages()
+            model_config = self.model_settings.get_config()
+            prompt_type = self.message_editor.prompt_type
+
+            # Validate variables compatibility - STRICT: must match exactly
+            prompt_variables = set(self.variables_panel.get_variables().keys())
+            dataset_variables = set(self.dataset_panel.get_available_variables())
+
+            if prompt_variables != dataset_variables:
+                missing = prompt_variables - dataset_variables
+                extra = dataset_variables - prompt_variables
+                error_parts = []
+                if missing:
+                    error_parts.append(f"Missing in dataset: {', '.join(missing)}")
+                if extra:
+                    error_parts.append(f"Extra in dataset: {', '.join(extra)}")
+
+                raise ValueError(f"Variable mismatch. {' | '.join(error_parts)}")
+
+            # Prepare schema items from current schema state
+            # Note: For now using empty list, but this should be populated from a schema component
+            schema_items = []
+
+
+            # Get session info for langfuse tracing
+            session_info = auth_manager.get_session_info_for_langfuse()
+
+            # Execute tests using dataset service (it manages its own selections internally)
+            results, error = dataset_service.run_dataset_tests(
+                project_name=selection["project"],
+                prompt_name=selection["prompt"],
+                prompt_type=prompt_type,
+                messages=messages,
+                schema_items=schema_items,
+                upstream_items=[],
+                model_config=model_config,
+                cached_doc=self.current_cached_doc,  # This passes the cache info
+                user_email=session_info["user_email"],
+                session_id=session_info["session_id"],
+            )
+
+            if error:
+                ui.notify(f"Error running tests: {error}", type="negative")
+                print(f"DEBUG: Test error: {error}")  # Debug
+            else:
+                results_count = len(results) if results else 0
+                print(f"DEBUG: Tests completed, results count: {results_count}")  # Debug
+                ui.notify(f"Completed tests on {results_count} items!", type="positive")
+                # Display results in the dataset panel's results component
+                if results:
+                    self.dataset_panel.display_results(results)
+
+        except Exception as e:
+            ui.notify(f"Error running tests: {str(e)}", type="negative")
+
+    def load_prompt_content(self, project_name: str, prompt_name: str):
+        """Load prompt content and update all relevant components."""
+        try:
+            # Use the prompt service to load content
+            result = prompt_service.load_prompt_content(project_name, prompt_name)
+
+            if "error" in result:
+                ui.notify(f"Error loading prompt: {result['error']}", type="negative")
+                return
+
+            # Update model settings from prompt config
+            if "prompt_config" in result:
+                self.model_settings.update_config(result["prompt_config"])
+
+            # Update messages from prompt data
+            if result["prompt_type"] == "text":
+                # For text prompts, create a system message
+                messages = [{"role": "system", "content": result["prompt_data"]}]
+            else:
+                # For chat prompts, use the message structure directly
+                messages = (
+                    result["prompt_data"]
+                    if result["prompt_data"]
+                    else [
+                        {"role": "system", "content": ""},
+                        {"role": "user", "content": ""},
+                    ]
+                )
+
+            self.message_editor.set_messages(messages, result["prompt_type"])
+
+            # Set cache if specified in config and validate it
+            cached_content = result.get("prompt_config", {}).get("cached_content")
+            validated_cache = self._validate_and_set_cache(cached_content, "loading")
+            if validated_cache:
+                self.current_cached_doc = validated_cache
+                if self.cached_docs_select:
+                    self.cached_docs_select.value = validated_cache
+
+            # TODO: Handle schemas and upstream prompts
+            # These would need additional components to be fully implemented
+
+            ui.notify(f"Loaded prompt: {prompt_name}", type="positive")
+
+        except Exception as e:
+            ui.notify(f"Error loading prompt: {str(e)}", type="negative")
+
+    def refresh_cache_options(self):
+        """Refresh cached document options."""
+        try:
+            cache_options = cache_service.get_cache_options_for_dropdown()
+            if self.cached_docs_select:
+                self.cached_docs_select.options = cache_options
+                self.cached_docs_select.update()
+                ui.notify(
+                    f"Refreshed {len(cache_options)} cache options", type="positive"
+                )
+        except Exception as e:
+            print(f"Error refreshing cache options: {e}")
+            ui.notify(f"Error refreshing cache options: {str(e)}", type="negative")
+
+    def run_prompt(self):
+        """Execute the prompt with current configuration."""
+        # Show notification immediately and store reference to dismiss it later
+        self._running_notification = ui.notification(
+            "Running prompt...", type="ongoing"
+        )
+
+        # Use timer to delay execution slightly so notification shows first
+        ui.timer(0.1, lambda: self._execute_prompt(), once=True)
+
+    def _execute_prompt(self):
+        """Internal method to execute the prompt after notification is shown."""
+        try:
+            # Get current selections
+            selection = self.project_selector.get_current_selection()
+            if not selection["project"]:
+                raise ValueError("No project selected")
+            if not selection["prompt"]:
+                raise ValueError("No prompt selected")
+
+            # Validate cached document before using
+            cached_doc_to_use = self._validate_and_set_cache(self.current_cached_doc, "running")
+
+            # Get current state from components
+            messages = self.message_editor.get_non_empty_messages()
+            prompt_type = self.message_editor.prompt_type
+            variables = self.variables_panel.get_variables()
+            model_config = self.model_settings.get_config()
+
+            # Validate variables
+            missing_vars = self.variables_panel.validate_variables()
+            if missing_vars:
+                raise ValueError(
+                    f"Missing values for variables: {', '.join(missing_vars)}"
+                )
+
+            # Prepare formatted prompt for input display
+            formatted_prompt = self.message_editor.get_formatted_prompt(
+                variables
+            )  # TODO
+
+            # Update input display immediately
+            if self.input_display:
+                self.input_display.content = formatted_prompt
+
+            # Get session info for langfuse tracing
+            session_info = auth_manager.get_session_info_for_langfuse()
+
+            # Execute the prompt
+            result, error = prompt_service.run_prompt(
+                project_name=selection["project"],
+                prompt_name=selection["prompt"],
+                prompt_type=prompt_type,
+                messages=messages,
+                variables=variables,
+                schema_items=self.schema_items,
+                upstream_items=[],
+                model_config=model_config,
+                cached_doc=cached_doc_to_use,
+                user_email=session_info["user_email"],
+                session_id=session_info["session_id"],
+            )
+
+            # Dismiss the running notification
+            if self._running_notification:
+                self._running_notification.dismiss()
+
+            # Update output display
+            if error:
+                ui.notify(f"Error: {error}", type="negative")
+                if self.output_display:
+                    self.output_display.content = f"**Error**: {error}"
+            else:
+                if self.output_display:
+                    self.output_display.content = result
+                ui.notify("Prompt executed successfully!", type="positive")
+
+        except Exception as e:
+            # Dismiss the running notification even on error
+            if self._running_notification:
+                self._running_notification.dismiss()
+
+            ui.notify(f"Error executing prompt: {str(e)}", type="negative")
+            if self.output_display:
+                self.output_display.content = f"**Failed to execute**: {str(e)}"
+
+    def build_ui(self):
+        """Build the complete UI by composing components."""
+        # Page styling
+        ui.query("body").style(
+            "margin: 0; padding: 16px; font-family: system-ui; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);"
+        )
+
+        with (
+            ui.column()
+            .classes("w-full mx-auto gap-4")
+            .style("max-width: 100%; width: 100%")
+        ):
+            # Removed redundant header - using main navigation instead
+
+            # Project and Prompt selection
+            self.project_selector.build_ui()
+
+            # Main tabs (Prompt and Dataset) - match settings panel style
+            with ui.tabs().classes(
+                "w-full bg-slate-50 rounded-lg border border-slate-200"
+            ) as tabs:
+                prompt_tab = ui.tab("Prompt").classes("text-slate-600 font-medium")
+                dataset_tab = ui.tab("Load Test Set").classes(
+                    "text-slate-600 font-medium"
+                )
+
+            # Add custom CSS for better tab styling
+            ui.add_head_html("""
+            <style>
+            /* Main tabs styling - dark grey-black theme */
+            .q-tab--active { 
+                background-color: #374151 !important;
+                color: white !important;
+                border-radius: 6px !important;
+                margin: 2px !important;
+                box-shadow: 0 2px 4px rgba(55, 65, 81, 0.3) !important;
+            }
+            .q-tab {
+                transition: all 0.2s ease !important;
+                margin: 2px !important;
+                border-radius: 4px !important;
+            }
+            .q-tab:hover:not(.q-tab--active) {
+                background-color: #f3f4f6 !important;
+                color: #374151 !important;
+            }
+            /* Settings tabs - darker theme */
+            .q-card .q-tabs .q-tab--active {
+                background-color: #4b5563 !important;
+                color: white !important;
+                border-radius: 4px !important;
+                margin: 1px !important;
+                font-size: 0.875rem !important;
+                box-shadow: 0 1px 2px rgba(75, 85, 99, 0.3) !important;
+            }
+            .q-card .q-tabs .q-tab:hover:not(.q-tab--active) {
+                background-color: #e5e7eb !important;
+                color: #4b5563 !important;
+            }
+            /* Left-align all tabs */
+            .q-tabs__content {
+                justify-content: flex-start !important;
+            }
+            </style>
+            """)
+
+            with (
+                ui.tab_panels(tabs, value=prompt_tab)
+                .classes("w-full")
+                .style("width: 100%")
+            ):
+                # === PROMPT TAB ===
+                with ui.tab_panel(prompt_tab):
+                    with ui.column().classes("w-full gap-6").style("width: 100%"):
+                        # Section 1: Messages Card
+                        with (
+                            ui.card()
+                            .classes("w-full")
+                            .style(
+                                "border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"
+                            )
+                        ):
+                            ui.markdown("### 💬 Messages").classes("mb-4 text-blue-700")
+                            # Build message editor content directly without its own card wrapper
+                            self.message_editor.build_ui_content_only()
+
+                        # Section 2: Settings Card
+                        with (
+                            ui.card()
+                            .classes("w-full")
+                            .style(
+                                "border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"
+                            )
+                        ):
+                            ui.markdown("### ⚙️ Settings").classes("mb-4 text-blue-700")
+                            with ui.tabs().classes(
+                                "w-full bg-slate-50 rounded-lg border border-slate-200"
+                            ) as settings_tabs:
+                                model_tab = ui.tab("MODEL").classes(
+                                    "text-slate-600 font-medium text-sm"
+                                )
+                                variables_tab = ui.tab("VARIABLES").classes(
+                                    "text-slate-600 font-medium text-sm"
+                                )
+                                cache_tab = ui.tab("CACHE").classes(
+                                    "text-slate-600 font-medium text-sm"
+                                )
+                                dependencies_tab = ui.tab("DEPENDENCIES").classes(
+                                    "text-slate-600 font-medium text-sm"
+                                )
+
+                            with ui.tab_panels(settings_tabs, value=model_tab).classes(
+                                "w-full"
+                            ):
+                                # Model settings tab
+                                with ui.tab_panel(model_tab):
+                                    self.model_settings.build_ui()
+
+                                # Variables tab
+                                with ui.tab_panel(variables_tab):
+                                    self.variables_panel.build_ui()
+
+                                # Cache tab
+                                with ui.tab_panel(cache_tab):
+                                    with ui.row().classes("w-full gap-2"):
+                                        self.cached_docs_select = ui.select(
+                                            cache_service.get_cache_options_for_dropdown(),
+                                            label="Select Cache",
+                                            value=self.current_cached_doc,
+                                        ).classes("flex-1")
+
+                                        def on_cache_change(e):
+                                            self.current_cached_doc = e.value
+
+                                        self.cached_docs_select.on_value_change(
+                                            on_cache_change
+                                        )
+
+                                        ui.button(
+                                            "🔄", on_click=self.refresh_cache_options
+                                        ).classes(
+                                            "w-10 bg-blue-100 hover:bg-blue-200 text-blue-600 rounded transition-colors"
+                                        )
+
+                                # Dependencies tab (placeholder for now)
+                                with ui.tab_panel(dependencies_tab):
+                                    ui.markdown(
+                                        "*Upstream prompts functionality coming soon...*"
+                                    ).classes("text-gray-400 italic")
+
+                        # Section 3: Run Button Card
+                        with (
+                            ui.card()
+                            .classes("w-full")
+                            .style(
+                                "border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"
+                            )
+                        ):
+                            ui.button("▶ Run Prompt", on_click=self.run_prompt).classes(
+                                "w-full bg-black hover:bg-gray-800 text-white py-3 text-lg font-semibold rounded-lg shadow-md transition-colors"
+                            )
+
+                        # Section 4: Output Card
+                        with (
+                            ui.card()
+                            .classes("w-full")
+                            .style(
+                                "border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"
+                            )
+                        ):
+                            ui.markdown("### 📤 Output").classes("mb-4 text-blue-700")
+                            self.output_display = ui.markdown(
+                                'Click "▶ Run Prompt" to see output...'
+                            ).classes(
+                                "min-h-32 p-4 bg-blue-50 rounded border border-blue-200 w-full"
+                            )
+
+                            # Input section (accordion, collapsed by default) - inside output card
+                            with (
+                                ui.expansion(
+                                    "Show formatted input prompt", icon="input"
+                                )
+                                .props("default-closed")
+                                .classes("w-full mt-4")
+                                .style("width: 100%; border-radius: 8px;")
+                            ):
+                                self.input_display = ui.markdown(
+                                    'Click "Run" to see formatted input...'
+                                ).classes(
+                                    "p-4 bg-blue-50 rounded border border-blue-200 w-full"
+                                )
+
+                # === DATASET TAB ===
+                with ui.tab_panel(dataset_tab):
+                    # Use the new DatasetPanel component
+                    self.dataset_panel.build_ui()
+
+
+def create_playground_ui():
+    """Create the main playground UI using the new component architecture."""
+    playground = PromptPlayground()
+    playground.build_ui()
+    return playground
+
+
+# Main entry point for the application
+if __name__ in {"__main__", "__mp_main__"}:
+    playground = create_playground_ui()
+    ui.run(title="Prompt Playground v3", port=8081, show=False)

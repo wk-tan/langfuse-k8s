@@ -13,7 +13,7 @@ dependencies = [
     "fastapi>=0.115.12",
     "google-cloud-aiplatform>=1.98.0",
     "google-cloud-logging>=3.12.1",
-    "gradio>=5.25.2",
+    "nicegui>=2.22.2",
     "html2text>=2025.4.15",
     "itsdangerous>=2.2.0",
     "langfuse==2.60.9",

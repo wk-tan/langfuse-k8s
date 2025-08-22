@@ -23,16 +23,7 @@ class APIKeys(BaseSettings):
 
 
 class PromptPlaygroundSettings(Settings):  # to change to Settings
-    MAX_MESSAGE_ROWS: int = 15
-    INITIAL_MESSAGE_ROWS: int = 2
-    MAX_SCHEMA_ROWS: int = 10
-    INITIAL_SCHEMA_ROWS: int = 1
-    MAX_VARIANT_ROWS: int = 20
-    MAX_DATASET_COLUMNS: int = 50
-    MAX_DATASET_ROWS: int = 30
     MAX_DATASET_ITEM_CHAR: int = 500
-    MAX_UPSTREAM_PROMPTS: int = 5
-
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str
     SECRET_KEY: str

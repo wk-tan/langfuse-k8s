@@ -1,0 +1,276 @@
+"""
+MessageEditor component for prompt playground.
+Handles chat message creation, editing, and management.
+"""
+
+import re
+from typing import Callable, Dict, List, Optional
+
+from nicegui import ui
+
+
+class BaseMessageEditor:
+    def __init__(
+        self,
+        messages: List[Dict[str, str]],
+        on_messages_change: Optional[Callable[[List[Dict[str, str]]], None]] = None,
+    ):
+        self.messages = messages
+        self.on_messages_change = on_messages_change
+
+    def _notify_change(self):
+        if self.on_messages_change:
+            self.on_messages_change(self.messages)
+
+    def get_non_empty_messages(self):
+        return [msg for msg in self.messages if msg["content"].strip()]
+
+
+class MessageEditorTextPrompt(BaseMessageEditor):
+    def update_text_prompt(self, content):
+        self.messages = [{"role": "system", "content": content}]
+        self._notify_change()
+
+
+class MessageEditorChatPrompt(BaseMessageEditor):
+    messages_container: Optional[ui.column] = None
+
+    def _rebuild_messages_ui(self):
+        """Rebuild the entire messages UI from current data."""
+        if not self.messages_container:
+            return
+
+        self.messages_container.clear()
+        with self.messages_container:
+            for i, msg_data in enumerate(self.messages):
+                self.create_message_row(i, msg_data)
+
+    def create_message_row(self, index: int, msg_data: dict):
+        """Create a single message row UI."""
+        with ui.card().classes("w-full mb-2"):
+            with ui.row().classes("w-full items-start gap-2"):
+                with ui.column().classes("flex-1"):
+                    # Role dropdown
+                    role_select = ui.select(
+                        {
+                            "system": "🧠 System",
+                            "user": "👤 User",
+                            "assistant": "💬 Assistant",
+                        },
+                        value=msg_data["role"],
+                        label="Role",
+                    ).classes("w-32")
+
+                    content_input = ui.textarea(
+                        label="Message Content",
+                        placeholder="Example: Compare {{metric1}} and {{metric2}} for {{time_period}}",
+                        value=msg_data["content"],
+                    ).classes("w-full")
+
+                    role_select.on_value_change(
+                        lambda e, idx=index: self.update_message_role(idx, e.value)
+                    )
+                    content_input.on_value_change(
+                        lambda e, idx=index: self.update_message_content(idx, e.value)
+                    )
+
+                # Action buttons
+                with ui.column().classes("gap-1"):
+                    if index > 0:  # Can't move first message up
+                        ui.button(
+                            "↑", on_click=lambda _, idx=index: self.move_message_up(idx)
+                        ).classes(
+                            "w-8 h-8 text-xs bg-blue-400 hover:bg-blue-500 text-white rounded transition-colors"
+                        )
+                    if index < len(self.messages) - 1:  # Can't move last message down
+                        ui.button(
+                            "↓",
+                            on_click=lambda _, idx=index: self.move_message_down(idx),
+                        ).classes(
+                            "w-8 h-8 text-xs bg-blue-400 hover:bg-blue-500 text-white rounded transition-colors"
+                        )
+                    if len(self.messages) > 1:  # Can't delete if only one message
+                        ui.button(
+                            "×", on_click=lambda _, idx=index: self.remove_message(idx)
+                        ).props("flat").classes(
+                            "w-8 h-8 text-xs bg-red-400 hover:bg-red-500 text-white rounded transition-colors"
+                        )
+
+    def update_message_role(self, index: int, new_role: str):
+        """Update message role."""
+        if 0 <= index < len(self.messages):
+            self.messages[index]["role"] = new_role
+            self._notify_change()
+
+    def update_message_content(self, index: int, new_content: str):
+        """Update message content."""
+        if 0 <= index < len(self.messages):
+            self.messages[index]["content"] = new_content
+            self._notify_change()
+
+    def add_message(self):
+        """Add a new message."""
+        self.messages.append({"role": "user", "content": ""})
+        self._rebuild_messages_ui()
+        self._notify_change()
+        ui.notify(f"Added message {len(self.messages)}")
+
+    def remove_message(self, index: int):
+        """Remove a message."""
+        if 0 <= index < len(self.messages) and len(self.messages) > 1:
+            self.messages.pop(index)
+            # Schedule rebuild to avoid UI deletion issues
+            ui.timer(0.1, lambda: self.safe_rebuild_messages(), once=True)
+            self._notify_change()
+            ui.notify(f"Removed message {index + 1}")
+
+    def safe_rebuild_messages(self):
+        """Safely rebuild messages UI with error handling."""
+        try:
+            self._rebuild_messages_ui()
+        except RuntimeError:
+            # If still errors, try again with longer delay
+            ui.timer(0.2, lambda: self._rebuild_messages_ui(), once=True)
+
+    def move_message_up(self, index: int):
+        """Move message up."""
+        if index > 0:
+            self.messages[index], self.messages[index - 1] = (
+                self.messages[index - 1],
+                self.messages[index],
+            )
+            ui.timer(0.1, lambda: self.safe_rebuild_messages(), once=True)
+            self._notify_change()
+            ui.notify(f"Moved message {index + 1} up")
+
+    def move_message_down(self, index: int):
+        """Move message down."""
+        if index < len(self.messages) - 1:
+            self.messages[index], self.messages[index + 1] = (
+                self.messages[index + 1],
+                self.messages[index],
+            )
+            ui.timer(0.1, lambda: self.safe_rebuild_messages(), once=True)
+            self._notify_change()
+            ui.notify(f"Moved message {index + 1} down")
+
+
+class MessageEditor:
+    def __init__(self, on_messages_change=None):
+        self.messages = [
+            {"role": "system", "content": ""},
+            {"role": "user", "content": ""},
+        ]
+        self.on_messages_change = on_messages_change
+        self.prompt_type = "chat"  # default
+        self.main_container: Optional[ui.column] = None
+        self.current_editor = MessageEditorChatPrompt(
+            self.messages, self.on_messages_change
+        )  # default to chatprompt
+
+    def _notify_change(self):
+        if self.on_messages_change:
+            self.on_messages_change(self.messages)
+
+    def _rebuild_main_ui(self):
+        """Clear main container and rebuild."""
+        if not self.main_container:
+            return
+
+        self.main_container.clear()
+
+        with self.main_container:
+            with (
+                ui.card()
+                .classes("w-full")
+                .style(
+                    "width: 100%; background-color: white; "
+                    "border: 1px solid #e5e7eb; border-radius: 8px; "
+                    "box-shadow: 0 1px 3px rgba(0,0,0,0.1);"
+                )
+            ):
+                self._build_editor_content()
+
+        self._notify_change()
+
+    def _build_editor_content(self):
+        """Build the editor content inside the card."""
+        if self.prompt_type == "text":
+            self.current_editor = MessageEditorTextPrompt(
+                self.messages, self.on_messages_change
+            )
+            text = (
+                ui.textarea(
+                    placeholder="Enter your full prompt here...",
+                    value=self.messages[0]["content"],
+                )
+                .props('outlined input-style="min-height:500px" autogrow')
+                .style("background-color: white")
+                .classes("w-full")
+            )
+            text.on_value_change(
+                lambda e: self.current_editor.update_text_prompt(e.value) if hasattr(self.current_editor, 'update_text_prompt') else None  # pyright: ignore
+            )
+
+        else:
+            self.current_editor = MessageEditorChatPrompt(
+                self.messages, self.on_messages_change
+            )
+            self.current_editor.messages_container = ui.column().classes("mt-2 w-full")
+            self.current_editor._rebuild_messages_ui()
+
+            with ui.row().classes("gap-2 mt-2 justify-end"):
+                ui.button(
+                    "+ Add Message", on_click=self.current_editor.add_message
+                ).classes(
+                    "w-full bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
+                )
+
+    def build_ui_content_only(self):
+        """Attach to a parent container and build everything once."""
+        self.main_container = ui.column().classes("w-full")
+        self._rebuild_main_ui()
+
+    def set_messages(self, messages, prompt_type):
+        self.prompt_type = prompt_type
+        self.messages = (
+            messages.copy()
+            if messages
+            else [
+                {"role": "system", "content": ""},
+                {"role": "user", "content": ""},
+            ]
+        )
+        self._rebuild_main_ui()
+
+    def clear_messages(self):
+        self.messages = [
+            {"role": "system", "content": ""},
+            {"role": "user", "content": ""},
+        ]
+        self._rebuild_main_ui()
+
+    def get_non_empty_messages(self):
+        return self.current_editor.get_non_empty_messages()
+
+    def get_formatted_prompt(self, variables: Optional[Dict[str, str]] = None) -> str:
+        formatted_messages = []
+        for msg in self.messages:
+            if msg["content"].strip():
+                content = msg["content"]
+                if variables:
+                    for var_name, var_value in variables.items():
+                        content = content.replace(f"{{{{{var_name}}}}}", var_value)
+                formatted_messages.append(f"**{msg['role'].capitalize()}**: {content}")
+        return "\n\n".join(formatted_messages)
+
+    def extract_variables(self) -> List[str]:
+        variables = set()
+        for msg in self.messages:
+            if msg["content"]:
+                vars_found = re.findall(r"\{\{([^}]+)\}\}", msg["content"])
+                for var in vars_found:
+                    clean_var = var.strip()
+                    if clean_var and " " not in clean_var:
+                        variables.add(clean_var)
+        return list(variables)
