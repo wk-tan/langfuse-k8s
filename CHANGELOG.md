@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.4.0 (2025-08-22)
+
+### Features
+
+- Migrate gradio to niceGUI for playground
+  ([#41](https://github.com/Pulsifi/de-langfuse-k8s/pull/41),
+  [`0174168`](https://github.com/Pulsifi/de-langfuse-k8s/commit/0174168bfa4c584cfe8fb17f378ce3ba16ee8adf))
+
+DA-768
+
+
 ## v1.3.0 (2025-08-14)
 
 ### Features
