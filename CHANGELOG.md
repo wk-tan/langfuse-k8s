@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.5.0 (2025-08-26)
+
+### Features
+
+- Implement dataset generator feature page
+  ([#44](https://github.com/Pulsifi/de-langfuse-k8s/pull/44),
+  [`a2a5cd9`](https://github.com/Pulsifi/de-langfuse-k8s/commit/a2a5cd933170773d4ef5f061c93f973d2b4d5d6c))
+
+DA-772
+
+
 ## v1.4.0 (2025-08-22)
 
 ### Features
