@@ -236,7 +236,9 @@ class DatasetPanel:
                             # Select checkbox
                             ui.checkbox(
                                 value=i in self.selected_dataset_rows,
-                                on_change=lambda e, row_idx=i: self.on_row_select(e, row_idx),
+                                on_change=lambda e, row_idx=i: self.on_row_select(
+                                    e, row_idx
+                                ),
                             ).classes("w-16 flex-shrink-0 cursor-pointer")
 
                             # Row index
@@ -247,8 +249,9 @@ class DatasetPanel:
                             # Actions
                             ui.button(
                                 "👁️",
-                                on_click=lambda _,
-                                row_idx=i: self._show_row_details(row_idx),
+                                on_click=lambda _, row_idx=i: self._show_row_details(
+                                    row_idx
+                                ),
                             ).props("dense flat").classes(
                                 "w-20 flex-shrink-0 bg-blue-100 hover:bg-blue-200 text-blue-600 rounded transition-colors"
                             )
@@ -509,24 +512,19 @@ class DatasetPanel:
         """Execute the prompt with current configuration."""
         # Show notification immediately and store reference to dismiss it later
         """Trigger test execution if callback is provided."""
-        print(f"DEBUG: Selected rows: {self.selected_dataset_rows}")  # Debug info
         if not self.selected_dataset_rows:
             ui.notify("No dataset items selected", type="warning")
             return
 
         # Show running notification
-        print("DEBUG: Creating running notification...")  # Debug
         self._running_notification = ui.notification(
             "Running dataset tests...", type="ongoing"
         )
-        print(f"DEBUG: Notification created: {self._running_notification}")  # Debug
-
         # Use timer to delay execution slightly so notification shows first
         ui.timer(0.1, lambda: self._run_tests(), once=True)
 
     def _run_tests(self):
         if self.on_run_tests:
-            print("DEBUG: Calling on_run_tests callback...")  # Debug
             self.on_run_tests(list(self.selected_dataset_rows))
         else:
             ui.notify("No test callback configured", type="warning")

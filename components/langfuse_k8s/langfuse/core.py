@@ -73,6 +73,41 @@ def create_prompt_version_if_updated(
         return existing_prompt
 
 
+def get_prompt_by_version(langfuse_client, prompt_name, version=None):
+    """
+    Get a prompt by name and version with proper error handling.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        prompt_name: Name of the prompt
+        version: Version number (int or str) or None for latest
+
+    Returns:
+        Prompt object if found, None if not found
+
+    Raises:
+        Exception: Re-raises any non-404 errors for proper error handling
+    """
+    try:
+        if version is not None:
+            # Convert version to int if it's a string
+            version_int = int(version) if isinstance(version, str) else version
+            prompt = langfuse_client.get_prompt(
+                prompt_name, version=version_int, cache_ttl_seconds=0
+            )
+        else:
+            prompt = langfuse_client.get_prompt(
+                prompt_name, label="latest", cache_ttl_seconds=0
+            )
+        return prompt
+    except Exception as e:
+        # Check if it's a version not found error
+        if "not found" in str(e).lower() or "404" in str(e):
+            return None
+        # Re-raise other errors
+        raise e
+
+
 def compile_prompt(prompt, variants):
     formatted_prompt = prompt.compile(**variants)
 
@@ -89,7 +124,15 @@ def compile_prompt(prompt, variants):
 
 # @observe(as_type="generation") # Removed decorator
 def wrap_langfuse_llm_run(
-    run_llm, langfuse_client, prompt, variants, session_info=None, trace_id=None
+    run_llm,
+    langfuse_client,
+    prompt,
+    variants,
+    session_info=None,
+    trace_id=None,
+    dataset_id=None,
+    dataset_item_id=None,
+    dataset_run_name=None,
 ) -> str:
     """
     Wraps an LLM call with Langfuse tracing, optionally using an existing trace.
@@ -100,8 +143,9 @@ def wrap_langfuse_llm_run(
         prompt: The prompt object/dict containing name, version, config.
         variants: Input variables used to compile the prompt.
         session_info: Optional dictionary with user/session identifiers.
-        existing_trace: An optional Langfuse Trace object. If provided, generation
-                        will be attached to this trace. Otherwise, a new trace is created.
+        trace_id: An optional trace ID. If provided, generation will be attached to this trace.
+        dataset_id: Optional dataset ID to include in tags.
+        dataset_item_id: Optional dataset item ID to include in tags.
 
     Returns:
         The output text from the LLM.
@@ -112,12 +156,21 @@ def wrap_langfuse_llm_run(
     if session_info is None:
         session_info = {}
 
+    # Build tags with prompt name, version, model, and optional dataset tags
+    tags = [prompt.name, prompt.version, prompt.config["model"]]
+    if dataset_id:
+        tags.append(dataset_id)
+    if dataset_item_id:
+        tags.append(dataset_item_id)
+    if dataset_run_name:
+        tags.append(dataset_run_name)
+
     trace = langfuse_client.trace(
         id=trace_id if trace_id else None,
         name="playground-llm-run",  # Or derive a more specific name
         user_id=session_info.get("user_email", "anonymous"),
         session_id=session_info.get("session_id"),
-        tags=[prompt.name, prompt.version, prompt.config["model"]],
+        tags=tags,
         input=variants,
     )
 
@@ -149,8 +202,45 @@ def wrap_langfuse_llm_run(
     return output_text
 
 
-def get_traces(langfuse_client, prompt_name):
-    traces = langfuse_client.fetch_traces(tags=[prompt_name])
+def get_traces(
+    langfuse_client,
+    prompt_name=None,
+    dataset_id=None,
+    dataset_item_id=None,
+    prompt_version=None,
+    run_name=None,
+):
+    """
+    Get traces from Langfuse filtered by tags.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        prompt_name: Optional prompt name tag to filter by
+        dataset_id: Optional dataset ID tag to filter by
+        dataset_item_id: Optional dataset item ID tag to filter by
+        prompt_version: Optional prompt version tag to filter by
+        run_name: Optional dataset run name tag to filter by
+
+    Returns:
+        List of trace IDs matching the specified tags
+    """
+    tags = []
+    if prompt_name:
+        tags.append(prompt_name)
+    if prompt_version:
+        tags.append(str(prompt_version))
+    if dataset_id:
+        tags.append(dataset_id)
+    if dataset_item_id:
+        tags.append(dataset_item_id)
+    if run_name:
+        tags.append(run_name)
+
+    if not tags:
+        # If no tags specified, return empty list
+        return []
+
+    traces = langfuse_client.fetch_traces(tags=tags)
     trace_ids = [t.id for t in traces.data]
     return trace_ids
 
@@ -158,6 +248,113 @@ def get_traces(langfuse_client, prompt_name):
 def get_trace_output(client, trace_id):
     trace = client.fetch_trace(trace_id)
     return trace.data.output
+
+
+def create_dataset(langfuse_client, name, description=None):
+    """
+    Create a new dataset in Langfuse.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        name: Name of the dataset
+        description: Optional description for the dataset
+
+    Returns:
+        Created dataset object
+    """
+    dataset = langfuse_client.create_dataset(name=name, description=description)
+    return dataset
+
+
+def create_or_update_dataset(langfuse_client, name, description=None):
+    """
+    Create a new dataset or get existing one if it already exists.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        name: Name of the dataset
+        description: Optional description for the dataset
+
+    Returns:
+        Dataset object (created or existing)
+    """
+    existing_dataset = get_dataset(langfuse_client, name)
+    if existing_dataset:
+        return existing_dataset
+    else:
+        return create_dataset(langfuse_client, name, description)
+
+
+def create_dataset_item(
+    langfuse_client, dataset_name, input_data, expected_output=None, id=None
+):
+    """
+    Create a new dataset item in Langfuse.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        dataset_name: Name of the dataset to add item to
+        input_data: Input data for the dataset item
+        expected_output: Optional expected output for the dataset item
+        id: Optional id for the dataset item (for updates/replacements)
+
+    Returns:
+        Created dataset item object
+    """
+    kwargs = {
+        "dataset_name": dataset_name,
+        "input": input_data,
+        "expected_output": expected_output,
+    }
+
+    if id is not None:
+        kwargs["id"] = id
+
+    dataset_item = langfuse_client.create_dataset_item(**kwargs)
+    return dataset_item
+
+
+def get_dataset(langfuse_client, dataset_name):
+    """
+    Get an existing dataset from Langfuse.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        dataset_name: Name of the dataset to retrieve
+
+    Returns:
+        Dataset object or None if not found
+    """
+    try:
+        dataset = langfuse_client.get_dataset(dataset_name)
+        return dataset
+    except Exception:
+        return None
+
+
+def get_dataset_runs(langfuse_client, dataset_name):
+    """
+    Get all dataset runs for a specific dataset from Langfuse.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        dataset_name: Name of the dataset to get runs for
+
+    Returns:
+        Dataset runs object with .data attribute containing list of runs
+    """
+    try:
+        dataset_runs = langfuse_client.get_dataset_runs(dataset_name=dataset_name)
+        return dataset_runs
+    except Exception as e:
+        print(f"Error getting dataset runs for '{dataset_name}': {e}")
+
+        # Return empty-like object with .data attribute
+        class EmptyRuns:
+            def __init__(self):
+                self.data = []
+
+        return EmptyRuns()
 
 
 # @observe()

@@ -9,13 +9,29 @@ settings = PromptPlaygroundSettings()  # pyright: ignore
 
 
 def run_llm_wrapper(
-    langfuse_client, prompt, variants, session_info, trace_id=None, cached_content=None
+    langfuse_client,
+    prompt,
+    variants,
+    session_info,
+    trace_id=None,
+    cached_content=None,
+    dataset_id=None,
+    dataset_item_id=None,
+    dataset_run_name=None,
 ) -> str:
     print("use_cag", cached_content)
     if prompt.config["provider"] == "Google":
         run_llm = run_vertexai_llm(cached_content)
         llm_response = wrap_langfuse_llm_run(
-            run_llm, langfuse_client, prompt, variants, session_info, trace_id
+            run_llm,
+            langfuse_client,
+            prompt,
+            variants,
+            session_info,
+            trace_id,
+            dataset_id,
+            dataset_item_id,
+            dataset_run_name,
         )
 
     else:

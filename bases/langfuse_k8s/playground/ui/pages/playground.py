@@ -19,12 +19,16 @@ from langfuse_k8s.playground.core.services.cache_service import cache_service
 
 # Import services
 from langfuse_k8s.playground.core.services.dataset_service import dataset_service
+from langfuse_k8s.playground.core.services.global_state import global_state
+from langfuse_k8s.playground.core.services.project_service import (
+    load_datasets_for_project,
+    load_prompts_for_project,
+)
 
 # Import UI components
 from langfuse_k8s.playground.ui.components.dataset_panel import DatasetPanel
 from langfuse_k8s.playground.ui.components.message_editor import MessageEditor
 from langfuse_k8s.playground.ui.components.model_settings import ModelSettings
-from langfuse_k8s.playground.ui.components.project_selector import ProjectSelector
 from langfuse_k8s.playground.ui.components.variables_panel import VariablesPanel
 from nicegui import ui
 
@@ -33,11 +37,7 @@ class PromptPlayground:
     """Main orchestrator for the prompt playground interface."""
 
     def __init__(self):
-        # Initialize components
-        self.project_selector = ProjectSelector(
-            on_project_change=self.on_project_change,
-            on_prompt_change=self.on_prompt_change,
-        )
+        # Initialize components (removed project_selector)
         self.model_settings = ModelSettings(
             on_settings_change=self.on_model_settings_change
         )
@@ -52,7 +52,11 @@ class PromptPlayground:
 
         # Current state
         self.current_cached_doc: Optional[str] = None
+        self.current_prompt: Optional[str] = None
         self.schema_items: List[Dict[str, str]] = []
+
+        # Prompt selector UI
+        self.prompt_select: Optional[ui.select] = None
 
         # UI elements for input/output display
         self.input_display: Optional[ui.markdown] = None
@@ -60,22 +64,52 @@ class PromptPlayground:
         self.cached_docs_select: Optional[ui.select] = None
         self._running_notification: Optional[Any] = None
 
+        # Register with global state for project changes
+        global_state.register_project_change_callback(self.on_project_change)
+
+        # Initialize with current project state
+        current_project = global_state.get_current_project()
+        if current_project:
+            self.on_project_change(current_project)
+
     def on_project_change(self, project_name: Optional[str]):
         """Handle project selection change."""
-        # Clear current prompt data when project changes
-        self.message_editor.clear_messages()
-        self.variables_panel.clear_variables()
+        try:
+            # Clear current prompt data when project changes
+            self.message_editor.clear_messages()
+            self.variables_panel.clear_variables()
+            self.current_prompt = None
 
-        # Update cache options for new project
-        self.refresh_cache_options()
+            # Update cache options for new project
+            self.refresh_cache_options()
 
-        # Update dataset options for new project
-        dataset_options = self.project_selector.get_dataset_options()
-        self.dataset_panel.set_dataset_options(dataset_options)
+            # Update prompt selector options
+            if self.prompt_select and hasattr(self.prompt_select, "options"):
+                try:
+                    if project_name:
+                        prompts = load_prompts_for_project(project_name)
+                        self.prompt_select.options = prompts  # pyright: ignore
+                    else:
+                        self.prompt_select.options = {}  # pyright: ignore
+                    self.prompt_select.value = None  # pyright: ignore
+                    self.prompt_select.update()  # pyright: ignore
+                except Exception as e:
+                    print(f"Warning: Could not update prompt selector: {e}")
 
-    def on_prompt_change(self, project_name: str, prompt_name: str):
-        """Handle prompt selection change."""
-        self.load_prompt_content(project_name, prompt_name)
+            # Update dataset options for new project
+            try:
+                if project_name:
+                    dataset_options = load_datasets_for_project(project_name)
+                    self.dataset_panel.set_dataset_options(dataset_options)
+                else:
+                    # Clear dataset options if no project selected
+                    self.dataset_panel.set_dataset_options({})
+            except Exception as e:
+                print(f"Warning: Could not update dataset options: {e}")
+
+        except Exception as e:
+            print(f"Error in playground project change callback: {e}")
+            # Continue execution - don't crash the callback system
 
     def on_model_settings_change(self, config: Dict[str, Any]):
         """Handle model settings change."""
@@ -94,53 +128,67 @@ class PromptPlayground:
 
     def get_current_project(self) -> Optional[str]:
         """Get the current project name for dataset panel."""
-        selection = self.project_selector.get_current_selection()
-        return selection.get("project")
+        return global_state.get_current_project()
 
-    def _validate_and_set_cache(self, cached_content: Optional[str], context: str = "loading") -> Optional[str]:
+    def _validate_and_set_cache(
+        self, cached_content: Optional[str], context: str = "loading"
+    ) -> Optional[str]:
         """
         Unified cache validation and handling.
-        
+
         Args:
             cached_content: Cache key to validate
             context: Context for notifications ("loading" or "running")
-            
+
         Returns:
             Valid cache key or None if invalid
         """
         if not cached_content:
             return None
-            
+
         is_valid, status_msg, cache_info = cache_service.validate_cache(cached_content)
-        
+
         if is_valid:
             if context == "loading":
                 ui.notify(f"✅ Cache validated: {status_msg}", type="positive")
             elif context == "running":
-                ui.notify(f"✅ Using cache: {cache_info.get('display_name', 'Unknown')}", type="info")
+                ui.notify(
+                    f"✅ Using cache: {cache_info.get('display_name', 'Unknown')}",
+                    type="info",
+                )
             return cached_content
         else:
             # Cache is invalid - clear it
             self.current_cached_doc = None
             if self.cached_docs_select:
                 self.cached_docs_select.value = None
-            
+
             # Show appropriate warning based on context
             if context == "loading":
-                ui.notify(f"⚠️ Cache invalid during load: {status_msg}", type="warning", timeout=3000)
+                ui.notify(
+                    f"⚠️ Cache invalid during load: {status_msg}",
+                    type="warning",
+                    timeout=3000,
+                )
             else:
-                ui.notify(f"⚠️ Cache invalid, running without cache: {status_msg}", type="warning", timeout=3000)
-            
+                ui.notify(
+                    f"⚠️ Cache invalid, running without cache: {status_msg}",
+                    type="warning",
+                    timeout=3000,
+                )
+
             return None
 
     def on_dataset_run_tests(self, selected_row_indices: List[int]):
         """Handle dataset test execution from dataset panel."""
         try:
-            # Get current selections
-            selection = self.project_selector.get_current_selection()
-            if not selection["project"]:
+            # Get current selections from local state
+            project_name = global_state.get_current_project()
+            prompt_name = self.current_prompt
+
+            if not project_name:
                 raise ValueError("No project selected")
-            if not selection["prompt"]:
+            if not prompt_name:
                 raise ValueError("No prompt selected")
 
             if not selected_row_indices:
@@ -151,33 +199,30 @@ class PromptPlayground:
             model_config = self.model_settings.get_config()
             prompt_type = self.message_editor.prompt_type
 
-            # Validate variables compatibility - STRICT: must match exactly
+            # Validate variables compatibility - Dataset can have MORE variables than prompt (superset)
             prompt_variables = set(self.variables_panel.get_variables().keys())
             dataset_variables = set(self.dataset_panel.get_available_variables())
 
-            if prompt_variables != dataset_variables:
-                missing = prompt_variables - dataset_variables
-                extra = dataset_variables - prompt_variables
-                error_parts = []
-                if missing:
-                    error_parts.append(f"Missing in dataset: {', '.join(missing)}")
-                if extra:
-                    error_parts.append(f"Extra in dataset: {', '.join(extra)}")
-
-                raise ValueError(f"Variable mismatch. {' | '.join(error_parts)}")
+            # Check if prompt variables are a subset of dataset variables
+            missing_in_dataset = prompt_variables - dataset_variables
+            if missing_in_dataset:
+                raise ValueError(
+                    f"Dataset missing required variables: {', '.join(missing_in_dataset)}. "
+                    f"Prompt requires: {', '.join(sorted(prompt_variables))}. "
+                    f"Dataset has: {', '.join(sorted(dataset_variables))}"
+                )
 
             # Prepare schema items from current schema state
             # Note: For now using empty list, but this should be populated from a schema component
             schema_items = []
-
 
             # Get session info for langfuse tracing
             session_info = auth_manager.get_session_info_for_langfuse()
 
             # Execute tests using dataset service (it manages its own selections internally)
             results, error = dataset_service.run_dataset_tests(
-                project_name=selection["project"],
-                prompt_name=selection["prompt"],
+                project_name=project_name,
+                prompt_name=prompt_name,
                 prompt_type=prompt_type,
                 messages=messages,
                 schema_items=schema_items,
@@ -193,7 +238,9 @@ class PromptPlayground:
                 print(f"DEBUG: Test error: {error}")  # Debug
             else:
                 results_count = len(results) if results else 0
-                print(f"DEBUG: Tests completed, results count: {results_count}")  # Debug
+                print(
+                    f"DEBUG: Tests completed, results count: {results_count}"
+                )  # Debug
                 ui.notify(f"Completed tests on {results_count} items!", type="positive")
                 # Display results in the dataset panel's results component
                 if results:
@@ -249,13 +296,58 @@ class PromptPlayground:
         except Exception as e:
             ui.notify(f"Error loading prompt: {str(e)}", type="negative")
 
+    def build_prompt_selector(self):
+        """Build the prompt selector UI (project is handled in header)."""
+        current_project = global_state.get_current_project()
+
+        # Get prompts for current project
+        prompt_options = (
+            load_prompts_for_project(current_project) if current_project else {}
+        )
+
+        # Title section
+        ui.markdown("## 🎯 Select Source Prompt").classes("text-blue-700 mb-4")
+
+        with ui.row().classes("w-full gap-4 mb-4"):
+            self.prompt_select = ui.select(
+                prompt_options,
+                label="Select Prompt",
+                value=self.current_prompt,
+            ).classes("flex-1")
+
+            def on_prompt_change(e):
+                """Handle prompt selection change."""
+                self.current_prompt = e.value
+                # Get current project dynamically instead of using stale closure variable
+                active_project = global_state.get_current_project()
+                if e.value and active_project:
+                    self.load_prompt_content(active_project, e.value)
+
+            self.prompt_select.on_value_change(on_prompt_change)
+
+            # Refresh button to reload prompts
+            def refresh_prompts():
+                # Get current project dynamically
+                active_project = global_state.get_current_project()
+                if active_project:
+                    updated_prompts = load_prompts_for_project(active_project)
+                    self.prompt_select.options = updated_prompts  # pyright: ignore
+                    self.prompt_select.update()  # pyright: ignore
+                    ui.notify("Prompts refreshed!", type="positive")
+                else:
+                    ui.notify("No project selected", type="warning")
+
+            ui.button("🔄", on_click=refresh_prompts).classes(
+                "w-10 bg-blue-100 hover:bg-blue-200 text-blue-600 rounded transition-colors"
+            )
+
     def refresh_cache_options(self):
         """Refresh cached document options."""
         try:
             cache_options = cache_service.get_cache_options_for_dropdown()
             if self.cached_docs_select:
-                self.cached_docs_select.options = cache_options
-                self.cached_docs_select.update()
+                self.cached_docs_select.options = cache_options  # pyright: ignore
+                self.cached_docs_select.update()  # pyright: ignore
                 ui.notify(
                     f"Refreshed {len(cache_options)} cache options", type="positive"
                 )
@@ -276,15 +368,19 @@ class PromptPlayground:
     def _execute_prompt(self):
         """Internal method to execute the prompt after notification is shown."""
         try:
-            # Get current selections
-            selection = self.project_selector.get_current_selection()
-            if not selection["project"]:
+            # Get current selections from local state
+            project_name = global_state.get_current_project()
+            prompt_name = self.current_prompt
+
+            if not project_name:
                 raise ValueError("No project selected")
-            if not selection["prompt"]:
+            if not prompt_name:
                 raise ValueError("No prompt selected")
 
             # Validate cached document before using
-            cached_doc_to_use = self._validate_and_set_cache(self.current_cached_doc, "running")
+            cached_doc_to_use = self._validate_and_set_cache(
+                self.current_cached_doc, "running"
+            )
 
             # Get current state from components
             messages = self.message_editor.get_non_empty_messages()
@@ -313,8 +409,8 @@ class PromptPlayground:
 
             # Execute the prompt
             result, error = prompt_service.run_prompt(
-                project_name=selection["project"],
-                prompt_name=selection["prompt"],
+                project_name=project_name,
+                prompt_name=prompt_name,
                 prompt_type=prompt_type,
                 messages=messages,
                 variables=variables,
@@ -363,8 +459,8 @@ class PromptPlayground:
         ):
             # Removed redundant header - using main navigation instead
 
-            # Project and Prompt selection
-            self.project_selector.build_ui()
+            # Prompt selection only (project is in header)
+            self.build_prompt_selector()
 
             # Main tabs (Prompt and Dataset) - match settings panel style
             with ui.tabs().classes(
@@ -545,6 +641,12 @@ class PromptPlayground:
                 with ui.tab_panel(dataset_tab):
                     # Use the new DatasetPanel component
                     self.dataset_panel.build_ui()
+
+                    # Load initial dataset options after UI is built
+                    current_project = global_state.get_current_project()
+                    if current_project:
+                        dataset_options = load_datasets_for_project(current_project)
+                        self.dataset_panel.set_dataset_options(dataset_options)
 
 
 def create_playground_ui():

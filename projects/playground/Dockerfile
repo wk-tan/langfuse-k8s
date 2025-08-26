@@ -30,3 +30,4 @@ EXPOSE 8080
 
 ENV PATH="/app/.venv/bin:$PATH"
 CMD ["uv", "run", "--no-project", "python", "-m", "langfuse_k8s.playground.main"]
+

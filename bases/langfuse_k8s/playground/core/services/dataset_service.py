@@ -4,6 +4,7 @@ Handles dataset loading, testing, and management for NiceGUI interface.
 """
 
 import traceback
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from langfuse_k8s.langfuse.core import (
@@ -28,6 +29,7 @@ class DatasetService:
 
     def __init__(self):
         self.current_dataset = None
+        self.current_dataset_name = None  # Store dataset name for tagging
         self.dataset_items = []
         self.dataset_headers = []
         self.selected_items = set()
@@ -68,7 +70,7 @@ class DatasetService:
             display_items = []
             for i, (item_input, item_id) in enumerate(zip(items_input, item_ids)):
                 display_item = {
-                    "id": item_id,
+                    "langfuse_id": item_id,  # Use separate field for Langfuse ID
                     "index": i,
                     "selected": False,
                     "data": item_input,
@@ -88,6 +90,7 @@ class DatasetService:
                 display_items.append(display_item)
 
             self.current_dataset = dataset
+            self.current_dataset_name = dataset_name  # Store dataset name
             self.dataset_items = display_items
             self.dataset_headers = headers
             self.selected_items = set()
@@ -195,7 +198,13 @@ class DatasetService:
             id_item_map = {item.id: item for item in self.current_dataset.items}
 
             for selected_item in selected_items:
-                item_id = selected_item["id"]
+                item_id = selected_item[
+                    "langfuse_id"
+                ]  # Use the correct Langfuse ID field
+                if item_id not in id_item_map:
+                    raise ValueError(
+                        f"Dataset item ID '{item_id}' not found in the loaded dataset"
+                    )
                 dataset_item = id_item_map[item_id]
                 variables = dataset_item.input.copy()
 
@@ -203,8 +212,9 @@ class DatasetService:
                 formatted_prompt = compile_prompt(prompt, variables)
 
                 # Run with dataset item observation
+                run_name = f"{prompt.name}-{prompt.version}-{datetime.now().strftime('%Y%m%d%H%M')}"
                 with dataset_item.observe(
-                    run_name=f"experiment_{prompt.version}"
+                    run_name=run_name,
                 ) as trace_id:
                     try:
                         llm_output = run_llm_wrapper(
@@ -214,6 +224,9 @@ class DatasetService:
                             session_info=session_info,
                             trace_id=trace_id,
                             cached_content=cached_content,
+                            dataset_id=self.current_dataset_name,
+                            dataset_item_id=item_id,
+                            dataset_run_name=run_name,
                         )
 
                         # Format output if schemas are defined

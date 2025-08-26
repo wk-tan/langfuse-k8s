@@ -14,8 +14,15 @@ from langfuse_k8s.playground.core.auth.manager import (
 
 # Import UI pages
 from langfuse_k8s.playground.ui.pages.cache_manager import create_cache_page
+from langfuse_k8s.playground.ui.pages.dataset_generator import (
+    create_dataset_generator_page,
+)
 from langfuse_k8s.playground.ui.pages.login import create_login_page
 from langfuse_k8s.playground.ui.pages.playground import create_playground_ui
+
+# Import UI components
+from langfuse_k8s.playground.ui.components.header_project_selector import create_header_project_selector
+
 from nicegui import app, ui
 
 
@@ -51,13 +58,18 @@ def create_navigation():
                     ui.markdown(f"### 🚀 **{APP_NAME}**").classes(
                         "m-0 text-white font-bold"
                     )
-                    ui.label("Alpha").classes(
+                    ui.label(f"v{app_settings.VERSION}").classes(
                         "text-xs bg-blue-500 text-white px-2 py-1 rounded-full font-semibold"
                     )
 
-            # Right side - only show auth component if authenticated
+            # Right side - project selector (only show if authenticated and on relevant pages)
             if auth_manager.is_authenticated():
-                create_auth_component()
+                # Only show project selector on pages that use Langfuse projects
+                # Hidden on: /cache (uses GCP), /login, /health_check, /auth/callback
+                pages_with_project_selector = ["/playground", "/dataset-generator", "/"]
+                if current_path in pages_with_project_selector:
+                    header_project_selector = create_header_project_selector()
+                    header_project_selector.build_ui()
 
     # Sidebar - collapsible navigation (only show if authenticated)
     if auth_manager.is_authenticated():
@@ -71,94 +83,116 @@ def create_navigation():
                     "text-slate-700 font-semibold text-lg m-0"
                 )
 
-            # Navigation items
-            with ui.column().classes("w-full p-2 gap-1"):
+            # Navigation items - Grouped by functionality
+            with ui.column().classes("w-full p-2 gap-3"):
+                
+                # Pulsifi Langfuse Group
+                ui.markdown("**🚀 Pulsifi Langfuse**").classes("text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1")
+                
                 # Playground
                 playground_active = current_path == "/playground"
-                playground_classes = (
-                    "sidebar-nav-item w-full px-4 py-3 rounded-lg cursor-pointer transition-colors group "
-                    + (
-                        "bg-blue-100 border-l-4 border-blue-500"
-                        if playground_active
-                        else "hover:bg-blue-50"
-                    )
-                )
                 with (
                     ui.row()
-                    .classes(playground_classes)
+                    .classes(
+                        "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
+                        + ("bg-blue-100 border-l-4 border-blue-500" if playground_active else "hover:bg-blue-50")
+                    )
                     .on("click", lambda: ui.navigate.to("/playground"))
                 ):
-                    ui.icon("sports_esports").classes(
-                        "sidebar-icon text-xl transition-transform "
+                    playground_icon = ui.icon("sports_esports").classes(
+                        "text-lg transition-transform cursor-help "
                         + ("text-blue-700" if playground_active else "text-blue-600")
                     )
-                    with ui.column().classes("ml-3 flex-1"):
-                        ui.markdown("**Playground**").classes(
-                            "nav-text m-0 transition-all "
-                            + (
-                                "text-blue-800 font-bold"
-                                if playground_active
-                                else "text-slate-700 group-hover:text-blue-700"
-                            )
-                        )
-                        ui.label("Test & iterate prompts").classes(
-                            "text-xs "
-                            + (
-                                "text-blue-600"
-                                if playground_active
-                                else "text-slate-500"
-                            )
-                        )
-
-                # Cache Manager
-                cache_active = current_path == "/cache"
-                cache_classes = (
-                    "sidebar-nav-item w-full px-4 py-3 rounded-lg cursor-pointer transition-colors group "
-                    + (
-                        "bg-purple-100 border-l-4 border-purple-500"
-                        if cache_active
-                        else "hover:bg-purple-50"
+                    with playground_icon:
+                        ui.tooltip("Test & iterate prompts").classes("text-sm")
+                    
+                    ui.markdown("**Playground**").classes(
+                        "ml-3 m-0 transition-all "
+                        + ("text-blue-800 font-bold" if playground_active else "text-slate-700 group-hover:text-blue-700")
                     )
-                )
+
+                # Dataset Generator
+                dataset_generator_active = current_path == "/dataset-generator"
                 with (
                     ui.row()
-                    .classes(cache_classes)
+                    .classes(
+                        "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
+                        + ("bg-green-100 border-l-4 border-green-500" if dataset_generator_active else "hover:bg-green-50")
+                    )
+                    .on("click", lambda: ui.navigate.to("/dataset-generator"))
+                ):
+                    dataset_icon = ui.icon("science").classes(
+                        "text-lg transition-transform cursor-help "
+                        + ("text-green-700" if dataset_generator_active else "text-green-600")
+                    )
+                    with dataset_icon:
+                        ui.tooltip("Generate new datasets by collecting outputs from existing prompts. Select your source prompts, choose a target dataset, validate completeness, and create structured datasets for future use.").classes("max-w-sm text-sm")
+                    
+                    ui.markdown("**Dataset Generator**").classes(
+                        "ml-3 m-0 transition-all "
+                        + ("text-green-800 font-bold" if dataset_generator_active else "text-slate-700 group-hover:text-green-700")
+                    )
+
+                # Spacer
+                ui.separator().classes("my-2 border-slate-200")
+
+                # Pulsifi GCP Group  
+                ui.markdown("**☁️ Pulsifi GCP**").classes("text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1")
+                
+                # Cache Manager
+                cache_active = current_path == "/cache"
+                with (
+                    ui.row()
+                    .classes(
+                        "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
+                        + ("bg-purple-100 border-l-4 border-purple-500" if cache_active else "hover:bg-purple-50")
+                    )
                     .on("click", lambda: ui.navigate.to("/cache"))
                 ):
-                    ui.icon("storage").classes(
-                        "sidebar-icon text-xl transition-transform "
+                    cache_icon = ui.icon("storage").classes(
+                        "text-lg transition-transform cursor-help "
                         + ("text-purple-700" if cache_active else "text-purple-600")
                     )
-                    with ui.column().classes("ml-3 flex-1"):
-                        ui.markdown("**Cache Manager**").classes(
-                            "nav-text m-0 transition-all "
-                            + (
-                                "text-purple-800 font-bold"
-                                if cache_active
-                                else "text-slate-700 group-hover:text-purple-700"
-                            )
-                        )
-                        ui.label("Manage document caches").classes(
-                            "text-xs "
-                            + ("text-purple-600" if cache_active else "text-slate-500")
-                        )
-
-                # Dataset Generator (Coming Soon)
-                with ui.row().classes(
-                    "w-full px-4 py-3 rounded-lg cursor-not-allowed opacity-60"
-                ):
-                    ui.icon("dataset").classes("text-slate-400 text-xl")
-                    with ui.column().classes("ml-3 flex-1"):
-                        ui.markdown("**Dataset Generator**").classes(
-                            "text-slate-400 m-0"
-                        )
-                        ui.label("Coming soon").classes("text-xs text-slate-400")
+                    with cache_icon:
+                        ui.tooltip("Manage document caches").classes("text-sm")
+                    
+                    ui.markdown("**Cache Manager**").classes(
+                        "ml-3 m-0 transition-all "
+                        + ("text-purple-800 font-bold" if cache_active else "text-slate-700 group-hover:text-purple-700")
+                    )
 
                 ui.separator().classes("my-4")
 
-            # Sidebar footer
-            with ui.row().classes("w-full p-4 border-t mt-auto"):
-                ui.label(f"v{app_settings.VERSION}").classes("text-xs text-slate-400")
+            # Sidebar footer - User info
+            with ui.column().classes("w-full p-4 border-t mt-auto gap-3"):
+                # User info section
+                user = auth_manager.get_current_user()
+                user_name = user.get("name", "User") if user else "User"
+                user_picture = user.get("picture") if user else None
+                
+                # User avatar and name
+                with ui.row().classes("items-center gap-2"):
+                    if user_picture:
+                        ui.image(user_picture).classes("w-8 h-8 rounded-full")
+                    else:
+                        ui.icon("account_circle").classes("text-2xl text-slate-500")
+                    
+                    with ui.column().classes("flex-1"):
+                        ui.label(user_name).classes("text-sm font-medium text-slate-700")
+                        ui.label(user.get("email", "") if user else "").classes("text-xs text-slate-500")
+                
+                # Logout button
+                def handle_logout():
+                    auth_manager.logout()
+                    ui.notify("Successfully logged out!", type="positive")
+                    ui.navigate.to("/login")
+                
+                ui.button(
+                    "🚪 Logout",
+                    on_click=handle_logout,
+                ).classes(
+                    "w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 py-2 rounded transition-colors text-sm"
+                )
 
         # Toggle sidebar function
         def toggle_sidebar():
@@ -221,7 +255,21 @@ def cache_page():
         # Load initial data when page is accessed
         cache_page_instance.on_mount()
 
+        
+@ui.page("/dataset-generator")
+def dataset_generator_page():
+    """Dataset generator page."""
+    # Require authentication
+    if not auth_manager.require_auth():
+        return
 
+    create_navigation()
+
+    with ui.column().classes("w-full"):
+        # Create dataset generator UI
+        create_dataset_generator_page()
+
+        
 @ui.page("/login")
 def login_page():
     """Login page."""
@@ -397,6 +445,34 @@ if __name__ in {"__main__", "__mp_main__"}:
 
     .q-drawer .q-scrollarea__content::-webkit-scrollbar-thumb:hover {
         background-color: #94a3b8 !important;
+    }
+
+    /* Group headers styling */
+    .sidebar-group-header {
+        margin-top: 16px !important;
+        margin-bottom: 8px !important;
+        letter-spacing: 0.05em !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+        padding-bottom: 4px !important;
+    }
+
+    /* Compact navigation items */
+    .sidebar-nav-compact {
+        padding: 8px 12px !important;
+        margin: 2px 0 !important;
+        border-radius: 6px !important;
+    }
+
+    .sidebar-nav-compact:hover {
+        transform: translateX(2px) !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+    }
+
+    /* Tooltip styling improvements */
+    .q-tooltip {
+        font-size: 12px !important;
+        max-width: 200px !important;
+        line-height: 1.4 !important;
     }
     </style>
     """)
