@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.5.1 (2025-08-27)
+
+### Bug Fixes
+
+- Playground timeout and memory issue ([#45](https://github.com/Pulsifi/de-langfuse-k8s/pull/45),
+  [`871979f`](https://github.com/Pulsifi/de-langfuse-k8s/commit/871979f760ba5897eb2f31745fa1aaf74fdb9a64))
+
+DA-776
+
+
 ## v1.5.0 (2025-08-26)
 
 ### Features
