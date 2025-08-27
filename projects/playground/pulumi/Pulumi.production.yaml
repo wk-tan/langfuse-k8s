@@ -81,8 +81,8 @@ config:
             cpu_idle: false
             startup_cpu_boost: true
             limits:
-              memory: 2Gi
-              cpu: 1
+              memory: 4Gi
+              cpu: 2
         timeout: 120s
   input:environment: production
   label:epic: playground

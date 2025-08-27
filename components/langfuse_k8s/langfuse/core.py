@@ -1,3 +1,5 @@
+from typing import Dict, List
+
 import requests
 
 from langfuse.model import (
@@ -243,6 +245,136 @@ def get_traces(
     traces = langfuse_client.fetch_traces(tags=tags)
     trace_ids = [t.id for t in traces.data]
     return trace_ids
+
+
+def bulk_fetch_traces_by_run_names(
+    langfuse_client, dataset_id: str, run_names: List[str]
+) -> Dict[str, List]:
+    """
+    Bulk fetch all traces for multiple run_names to reduce API calls.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        dataset_id: Dataset ID to filter traces
+        run_names: List of run names to fetch traces for
+
+    Returns:
+        Dictionary mapping run_name to list of traces
+        Format: {
+            "prompt1-v1-20241201": [trace1, trace2, ...],
+            "prompt2-v2-20241201": [trace3, trace4, ...]
+        }
+    """
+    traces_by_run = {}
+
+    for run_name in run_names:
+        try:
+            # Fetch all traces for this specific run_name and dataset
+            tags = [dataset_id, run_name]
+            traces = langfuse_client.fetch_traces(tags=tags)
+            traces_by_run[run_name] = traces.data
+            print(f"Fetched {len(traces.data)} traces for run '{run_name}'")
+        except Exception as e:
+            print(f"Error fetching traces for run '{run_name}': {e}")
+            traces_by_run[run_name] = []
+
+    return traces_by_run
+
+
+def check_dataset_items_in_traces(
+    traces_by_run: Dict[str, List], dataset_item_ids: List[str]
+) -> Dict[str, Dict[str, bool]]:
+    """
+    Check which dataset items have traces for each run using pre-fetched data.
+
+    Args:
+        traces_by_run: Output from bulk_fetch_traces_by_run_names or cached data
+        dataset_item_ids: List of dataset item IDs to check
+
+    Returns:
+        Dictionary mapping run_name to item_id completion status
+        Format: {
+            "prompt1-v1-20241201": {"item1": True, "item2": False, ...},
+            "prompt2-v2-20241201": {"item1": True, "item2": True, ...}
+        }
+    """
+    completion_status = {}
+    dataset_item_ids_set = set(dataset_item_ids)  # Convert to set for faster lookup
+
+    for run_name, traces in traces_by_run.items():
+        completion_status[run_name] = {}
+
+        # Create set of all dataset_item_ids that have traces for this run
+        traced_item_ids = set()
+        for trace in traces:
+            # Handle both live trace objects and cached serialized data
+            if isinstance(trace, dict):
+                # Cached/serialized trace data
+                tags = trace.get("tags", [])
+            else:
+                # Live trace object
+                tags = getattr(trace, "tags", [])
+
+            if tags:
+                for tag in tags:
+                    if tag in dataset_item_ids_set:
+                        traced_item_ids.add(tag)
+
+        # Mark completion status for each item
+        for item_id in dataset_item_ids:
+            completion_status[run_name][item_id] = item_id in traced_item_ids
+
+        print(
+            f"Run '{run_name}': {len(traced_item_ids)}/{len(dataset_item_ids)} items have traces"
+        )
+
+    return completion_status
+
+
+def traces_exist(
+    langfuse_client,
+    prompt_name=None,
+    dataset_id=None,
+    dataset_item_id=None,
+    prompt_version=None,
+    run_name=None,
+):
+    """
+    Check if traces exist without loading full trace data (memory optimized).
+
+    Args:
+        langfuse_client: Langfuse client instance
+        prompt_name: Optional prompt name tag to filter by
+        dataset_id: Optional dataset ID tag to filter by
+        dataset_item_id: Optional dataset item ID tag to filter by
+        prompt_version: Optional prompt version tag to filter by
+        run_name: Optional dataset run name tag to filter by
+
+    Returns:
+        Boolean indicating if any traces exist matching the specified tags
+    """
+    tags = []
+    if prompt_name:
+        tags.append(prompt_name)
+    if prompt_version:
+        tags.append(str(prompt_version))
+    if dataset_id:
+        tags.append(dataset_id)
+    if dataset_item_id:
+        tags.append(dataset_item_id)
+    if run_name:
+        tags.append(run_name)
+
+    if not tags:
+        return False
+
+    try:
+        # Use limit=1 to minimize memory usage - we only need to know if any exist
+        traces = langfuse_client.fetch_traces(tags=tags, limit=1)
+        return len(traces.data) > 0
+    except Exception:
+        # If fetch fails, assume traces don't exist
+        return False
 
 
 def get_trace_output(client, trace_id):

@@ -192,6 +192,10 @@ class DatasetService:
             cached_content = cached_doc if cached_doc else None
             schemas = prompt_config.get("schemas", {})
 
+            # Generate single run_name timestamp for entire batch
+            batch_timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+            run_name = f"{prompt.name}-{prompt.version}-{batch_timestamp}"
+
             # Get dataset items by ID
             if not self.current_dataset:
                 raise ValueError("No dataset loaded")
@@ -211,8 +215,7 @@ class DatasetService:
                 # Compile prompt with variables
                 formatted_prompt = compile_prompt(prompt, variables)
 
-                # Run with dataset item observation
-                run_name = f"{prompt.name}-{prompt.version}-{datetime.now().strftime('%Y%m%d%H%M')}"
+                # Run with dataset item observation using the shared run_name
                 with dataset_item.observe(
                     run_name=run_name,
                 ) as trace_id:

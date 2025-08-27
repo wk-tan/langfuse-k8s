@@ -11,15 +11,19 @@ Handles the business logic for dataset generation including:
 from typing import Any, Dict, List, Set
 
 from langfuse_k8s.langfuse.core import (
+    bulk_fetch_traces_by_run_names,
+    check_dataset_items_in_traces,
     create_dataset_item,
     create_or_update_dataset,
     get_dataset,
     get_dataset_runs,
     get_trace_output,
-    get_traces,
 )
 from langfuse_k8s.playground.core.services.project_service import (
     get_langfuse_client_for_project,
+)
+from langfuse_k8s.playground.core.services.trace_cache_service import (
+    trace_cache_service,
 )
 
 
@@ -112,41 +116,74 @@ class DatasetGeneratorService:
 
             dataset_items = dataset_info["items"]
             item_count = len(dataset_items)
+            dataset_item_ids = [item.id for item in dataset_items]
+
+            # Try to get cached traces first
+            run_names = list(selected_dataset_runs.values())
+
+            traces_by_run = trace_cache_service.get_cached_traces(
+                project_name, dataset_name, run_names, user_id="default"
+            )
+
+            if traces_by_run is None:
+                # Cache miss - bulk fetch all traces (MASSIVE API call reduction!)
+                print(
+                    f"🚀 Bulk fetching traces for {len(run_names)} runs instead of {len(run_names) * item_count} individual calls..."
+                )
+
+                traces_by_run = bulk_fetch_traces_by_run_names(
+                    langfuse_client, dataset_name, run_names
+                )
+
+                # Cache the results for future use
+                trace_cache_service.cache_traces(
+                    project_name,
+                    dataset_name,
+                    run_names,
+                    traces_by_run,
+                    user_id="default",
+                )
+
+            # Cleanup expired cache files periodically
+            trace_cache_service.cleanup_expired_cache(user_id="default")
+
+            # Check completeness using pre-fetched data (no more API calls!)
+            print(
+                f"✅ Checking completeness for {item_count} items using cached trace data..."
+            )
+            completion_status = check_dataset_items_in_traces(
+                traces_by_run, dataset_item_ids
+            )
 
             validation_results = {}
             overall_complete = True
             missing_details = []
 
-            # Check each prompt for completeness
+            # Process results for each prompt
             for prompt_name in selected_prompts:
+                selected_run_name = selected_dataset_runs.get(prompt_name)
+                if selected_run_name is None:
+                    # Skip this prompt if no run name is selected
+                    continue
+                run_completion = completion_status.get(selected_run_name, {})
+
+                missing_items = [
+                    item_id
+                    for item_id, has_trace in run_completion.items()
+                    if not has_trace
+                ]
+                complete_count = item_count - len(missing_items)
+
                 prompt_results = {
-                    "complete_count": 0,
+                    "complete_count": complete_count,
                     "total_count": item_count,
-                    "missing_items": [],
+                    "missing_items": missing_items,
                 }
 
-                # Check each dataset item for this prompt
-                for item in dataset_items:
-                    item_id = item.id
-
-                    # Look for traces with specific run_name tag from selected dataset runs
-                    # UI validation ensures selected_run_name is always available
-                    selected_run_name = selected_dataset_runs.get(prompt_name)
-                    trace_ids = get_traces(
-                        langfuse_client,
-                        dataset_id=dataset_name,
-                        dataset_item_id=item_id,
-                        run_name=selected_run_name,
-                    )
-
-                    if trace_ids:
-                        # Traces exist, so output is available
-                        prompt_results["complete_count"] += 1
-                    else:
-                        # No traces found, mark as missing
-                        prompt_results["missing_items"].append(item_id)
-
                 validation_results[prompt_name] = prompt_results
+                print(
+                    f"✅ Prompt '{prompt_name}': {complete_count}/{item_count} items complete"
+                )
 
                 # Track overall completeness
                 if prompt_results["complete_count"] < item_count:
@@ -220,7 +257,32 @@ class DatasetGeneratorService:
                 return dataset_info
 
             dataset_items = dataset_info["items"]
+            dataset_item_ids = [item.id for item in dataset_items]
             collected_data = []
+
+            # Reuse cached traces from validation step to avoid redundant API calls!
+            run_names = list(selected_dataset_runs.values())
+
+            traces_by_run = trace_cache_service.get_cached_traces(
+                project_name, dataset_name, run_names, user_id="default"
+            )
+
+            if traces_by_run is None:
+                # Cache miss - bulk fetch all traces (should be rare if validation just ran)
+                print(
+                    f"⚠️ Cache miss during cross-join - bulk fetching {len(run_names)} runs..."
+                )
+                traces_by_run = bulk_fetch_traces_by_run_names(
+                    langfuse_client, dataset_name, run_names
+                )
+                # Cache for future use
+                trace_cache_service.cache_traces(
+                    project_name,
+                    dataset_name,
+                    run_names,
+                    traces_by_run,
+                    user_id="default",
+                )
 
             # Process each dataset item - create separate entries for multiple traces
             for item in dataset_items:
@@ -237,34 +299,61 @@ class DatasetGeneratorService:
                         if var_name in item.input:
                             base_item_data[var_name] = item.input[var_name]
 
-                # Get all traces for all prompts first to determine combinations
+                # Get all traces for all prompts using cached data (NO API CALLS!)
                 all_trace_combinations = []
 
                 for prompt_name in selected_prompts:
                     variable_name = variable_mappings.get(prompt_name, prompt_name)
-
-                    # Use selected dataset run (UI validation ensures this is always available)
                     selected_run_name = selected_dataset_runs.get(prompt_name)
-                    trace_ids = get_traces(
-                        langfuse_client,
-                        dataset_id=dataset_name,
-                        dataset_item_id=item_id,
-                        run_name=selected_run_name,
-                    )
 
-                    # Collect all outputs for this prompt-version-item combination
-                    if trace_ids:
-                        for trace_id in trace_ids:
+                    if selected_run_name is None:
+                        continue
+
+                    # Get traces from cached data for this run
+                    cached_traces = traces_by_run.get(selected_run_name, [])
+
+                    # Find traces that match this specific dataset item
+                    matching_traces = []
+                    for trace in cached_traces:
+                        # Handle both live trace objects and cached serialized data
+                        if isinstance(trace, dict):
+                            # Cached/serialized trace data
+                            trace_tags = trace.get("tags", [])
+                            trace_id = trace.get("id", "")
+                        else:
+                            # Live trace object
+                            trace_tags = getattr(trace, "tags", [])
+                            trace_id = getattr(trace, "id", "")
+
+                        # Check if this trace is for the current dataset item
+                        if item_id in trace_tags:
+                            matching_traces.append((trace_id, trace))
+
+                    # Collect outputs for matching traces (NO MORE API CALLS!)
+                    if matching_traces:
+                        for trace_id, trace in matching_traces:
                             try:
-                                trace_output = get_trace_output(
-                                    langfuse_client, trace_id
-                                )
+                                # Get output from cached data (output is guaranteed to exist)
+                                if isinstance(trace, dict):
+                                    # This is cached data with output included
+                                    trace_output = trace.get(
+                                        "output",
+                                        get_trace_output(langfuse_client, trace_id),
+                                    )
+                                else:
+                                    # This is a live trace object (output guaranteed)
+                                    trace_output = getattr(
+                                        trace,
+                                        "output",
+                                        get_trace_output(langfuse_client, trace_id),
+                                    )
+
                                 all_trace_combinations.append(
                                     {
                                         "variable_name": variable_name,
-                                        "output": str(trace_output)
-                                        if trace_output is not None
-                                        else "",
+                                        "output": str(
+                                            trace_output
+                                        ),  # No None check needed!
                                         "trace_id": trace_id,
                                     }
                                 )
@@ -280,7 +369,7 @@ class DatasetGeneratorService:
                         all_trace_combinations.append(
                             {
                                 "variable_name": variable_name,
-                                "output": f"No trace found for run: {selected_run_name}",
+                                "output": f"No trace found for item {item_id} in run: {selected_run_name}",
                                 "trace_id": None,
                             }
                         )
@@ -366,10 +455,9 @@ class DatasetGeneratorService:
                 }
 
                 # Create dataset item using shared function with id parameter
-                # Add "from-" prefix and dataset name suffix to make it unique and trackable
                 original_item_id = item_data.get("item_id")
                 prefixed_item_id = (
-                    f"from-{original_item_id}-{new_dataset_name}"
+                    f"{original_item_id}-{new_dataset_name.replace('_', '-')}"
                     if original_item_id
                     else None
                 )

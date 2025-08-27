@@ -32,9 +32,21 @@ class DatasetValidationHandler:
             )
             return
 
-        ui.notify("Running validation check...", timeout=30)
-
+        # Get dataset size for progress calculation
         try:
+            dataset_info = dataset_generator_service.get_dataset_info(
+                self.wizard.selected_project, self.wizard.selected_dataset
+            )
+            item_count = dataset_info.get("item_count", 0)
+
+            if item_count > 500:
+                ui.notify(
+                    f"Validating large dataset ({item_count} items)... This may take a few minutes.",
+                    timeout=60,
+                )
+            else:
+                ui.notify("Running validation check...", timeout=30)
+
             self.wizard.validation_results = (
                 dataset_generator_service.validate_prompt_completeness(
                     self.wizard.selected_project,
