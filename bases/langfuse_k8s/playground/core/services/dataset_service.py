@@ -19,6 +19,7 @@ from langfuse_k8s.playground.core.services.shared_prompt_utils import (
     prepare_session_info,
 )
 from langfuse_k8s.playground.core.utils.common import (
+    format_prompt_for_display,
     reformat_to_pretty_markdown,
     run_llm_wrapper,
 )
@@ -244,7 +245,9 @@ class DatasetService:
                         print(f"Error during LLM execution: {e}")
                         traceback.print_exc()
 
-                results.append({"input": formatted_prompt, "output": llm_output})
+                # Format the prompt for display (handles both text and chat formats)
+                display_input = format_prompt_for_display(formatted_prompt)
+                results.append({"input": display_input, "output": llm_output})
 
             return results, None
 

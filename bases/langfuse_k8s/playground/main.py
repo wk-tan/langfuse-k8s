@@ -9,7 +9,11 @@ from langfuse_k8s.playground.config.settings import APP_NAME, app_settings
 # Import core services
 from langfuse_k8s.playground.core.auth.manager import (
     auth_manager,
-    create_auth_component,
+)
+
+# Import UI components
+from langfuse_k8s.playground.ui.components.header_project_selector import (
+    create_header_project_selector,
 )
 
 # Import UI pages
@@ -19,10 +23,6 @@ from langfuse_k8s.playground.ui.pages.dataset_generator import (
 )
 from langfuse_k8s.playground.ui.pages.login import create_login_page
 from langfuse_k8s.playground.ui.pages.playground import create_playground_ui
-
-# Import UI components
-from langfuse_k8s.playground.ui.components.header_project_selector import create_header_project_selector
-
 from nicegui import app, ui
 
 
@@ -39,7 +39,7 @@ def create_navigation():
     # Header - only title and user info
     with ui.header().classes(
         "bg-gradient-to-r from-slate-800 to-slate-700 text-white shadow-lg"
-    ) as header:
+    ):
         with ui.row().classes("w-full justify-between items-center px-6 py-3"):
             # Left side - hamburger menu + title
             with ui.row().classes("items-center gap-4"):
@@ -85,17 +85,22 @@ def create_navigation():
 
             # Navigation items - Grouped by functionality
             with ui.column().classes("w-full p-2 gap-3"):
-                
                 # Pulsifi Langfuse Group
-                ui.markdown("**🚀 Pulsifi Langfuse**").classes("text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1")
-                
+                ui.markdown("**🚀 Pulsifi Langfuse**").classes(
+                    "text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1"
+                )
+
                 # Playground
                 playground_active = current_path == "/playground"
                 with (
                     ui.row()
                     .classes(
                         "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
-                        + ("bg-blue-100 border-l-4 border-blue-500" if playground_active else "hover:bg-blue-50")
+                        + (
+                            "bg-blue-100 border-l-4 border-blue-500"
+                            if playground_active
+                            else "hover:bg-blue-50"
+                        )
                     )
                     .on("click", lambda: ui.navigate.to("/playground"))
                 ):
@@ -105,10 +110,14 @@ def create_navigation():
                     )
                     with playground_icon:
                         ui.tooltip("Test & iterate prompts").classes("text-sm")
-                    
+
                     ui.markdown("**Playground**").classes(
                         "ml-3 m-0 transition-all "
-                        + ("text-blue-800 font-bold" if playground_active else "text-slate-700 group-hover:text-blue-700")
+                        + (
+                            "text-blue-800 font-bold"
+                            if playground_active
+                            else "text-slate-700 group-hover:text-blue-700"
+                        )
                     )
 
                 # Dataset Generator
@@ -117,35 +126,55 @@ def create_navigation():
                     ui.row()
                     .classes(
                         "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
-                        + ("bg-green-100 border-l-4 border-green-500" if dataset_generator_active else "hover:bg-green-50")
+                        + (
+                            "bg-green-100 border-l-4 border-green-500"
+                            if dataset_generator_active
+                            else "hover:bg-green-50"
+                        )
                     )
                     .on("click", lambda: ui.navigate.to("/dataset-generator"))
                 ):
                     dataset_icon = ui.icon("science").classes(
                         "text-lg transition-transform cursor-help "
-                        + ("text-green-700" if dataset_generator_active else "text-green-600")
+                        + (
+                            "text-green-700"
+                            if dataset_generator_active
+                            else "text-green-600"
+                        )
                     )
                     with dataset_icon:
-                        ui.tooltip("Generate new datasets by collecting outputs from existing prompts. Select your source prompts, choose a target dataset, validate completeness, and create structured datasets for future use.").classes("max-w-sm text-sm")
-                    
+                        ui.tooltip(
+                            "Generate new datasets by collecting outputs from existing prompts. Select your source prompts, choose a target dataset, validate completeness, and create structured datasets for future use."
+                        ).classes("max-w-sm text-sm")
+
                     ui.markdown("**Dataset Generator**").classes(
                         "ml-3 m-0 transition-all "
-                        + ("text-green-800 font-bold" if dataset_generator_active else "text-slate-700 group-hover:text-green-700")
+                        + (
+                            "text-green-800 font-bold"
+                            if dataset_generator_active
+                            else "text-slate-700 group-hover:text-green-700"
+                        )
                     )
 
                 # Spacer
                 ui.separator().classes("my-2 border-slate-200")
 
-                # Pulsifi GCP Group  
-                ui.markdown("**☁️ Pulsifi GCP**").classes("text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1")
-                
+                # Pulsifi GCP Group
+                ui.markdown("**☁️ Pulsifi GCP**").classes(
+                    "text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1"
+                )
+
                 # Cache Manager
                 cache_active = current_path == "/cache"
                 with (
                     ui.row()
                     .classes(
                         "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
-                        + ("bg-purple-100 border-l-4 border-purple-500" if cache_active else "hover:bg-purple-50")
+                        + (
+                            "bg-purple-100 border-l-4 border-purple-500"
+                            if cache_active
+                            else "hover:bg-purple-50"
+                        )
                     )
                     .on("click", lambda: ui.navigate.to("/cache"))
                 ):
@@ -155,10 +184,14 @@ def create_navigation():
                     )
                     with cache_icon:
                         ui.tooltip("Manage document caches").classes("text-sm")
-                    
+
                     ui.markdown("**Cache Manager**").classes(
                         "ml-3 m-0 transition-all "
-                        + ("text-purple-800 font-bold" if cache_active else "text-slate-700 group-hover:text-purple-700")
+                        + (
+                            "text-purple-800 font-bold"
+                            if cache_active
+                            else "text-slate-700 group-hover:text-purple-700"
+                        )
                     )
 
                 ui.separator().classes("my-4")
@@ -169,24 +202,28 @@ def create_navigation():
                 user = auth_manager.get_current_user()
                 user_name = user.get("name", "User") if user else "User"
                 user_picture = user.get("picture") if user else None
-                
+
                 # User avatar and name
                 with ui.row().classes("items-center gap-2"):
                     if user_picture:
                         ui.image(user_picture).classes("w-8 h-8 rounded-full")
                     else:
                         ui.icon("account_circle").classes("text-2xl text-slate-500")
-                    
+
                     with ui.column().classes("flex-1"):
-                        ui.label(user_name).classes("text-sm font-medium text-slate-700")
-                        ui.label(user.get("email", "") if user else "").classes("text-xs text-slate-500")
-                
+                        ui.label(user_name).classes(
+                            "text-sm font-medium text-slate-700"
+                        )
+                        ui.label(user.get("email", "") if user else "").classes(
+                            "text-xs text-slate-500"
+                        )
+
                 # Logout button
                 def handle_logout():
                     auth_manager.logout()
                     ui.notify("Successfully logged out!", type="positive")
                     ui.navigate.to("/login")
-                
+
                 ui.button(
                     "🚪 Logout",
                     on_click=handle_logout,
@@ -255,7 +292,7 @@ def cache_page():
         # Load initial data when page is accessed
         cache_page_instance.on_mount()
 
-        
+
 @ui.page("/dataset-generator")
 def dataset_generator_page():
     """Dataset generator page."""
@@ -269,7 +306,7 @@ def dataset_generator_page():
         # Create dataset generator UI
         create_dataset_generator_page()
 
-        
+
 @ui.page("/login")
 def login_page():
     """Login page."""

@@ -60,7 +60,9 @@ class DatasetGeneratorUI:
         ) as self.wizard.navigation_buttons:
             # Previous button (hide on first step)
             if self.wizard.current_step > 1:
-                prev_button = ui.button("← Previous", on_click=self.wizard.go_previous_step)
+                prev_button = ui.button(
+                    "← Previous", on_click=self.wizard.go_previous_step
+                )
                 prev_button.classes(
                     "bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded"
                 )

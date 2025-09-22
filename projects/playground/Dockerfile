@@ -22,6 +22,8 @@ RUN uv sync --frozen --no-default-groups --no-install-project
 
 COPY components/langfuse_k8s/settings langfuse_k8s/settings
 COPY components/langfuse_k8s/langfuse langfuse_k8s/langfuse
+COPY components/langfuse_k8s/litellm langfuse_k8s/litellm
+COPY components/langfuse_k8s/openai langfuse_k8s/openai
 COPY components/langfuse_k8s/gcp langfuse_k8s/gcp
 
 COPY bases/langfuse_k8s/playground langfuse_k8s/playground

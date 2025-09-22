@@ -108,7 +108,6 @@ class AuthManager:
 auth_manager = AuthManager()
 
 
-
 def create_auth_component():
     """Create authentication component for navigation."""
     if not auth_manager.is_authenticated():

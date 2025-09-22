@@ -19,21 +19,28 @@ class ResultsPanel:
 
     def set_results(self, results: List[Dict[str, Any]]):
         """Set the results to display."""
-        print(f"DEBUG: Setting results, got {len(results or [])} items")  # Debug
-        if results:
+        new_results = results or []
+
+        # Only rebuild if results actually changed
+        if new_results != self.results:
             print(
-                f"DEBUG: First result keys: {list(results[0].keys()) if results[0] else 'No keys'}"
-            )  # Debug
+                f"DEBUG: Results changed, updating UI ({len(self.results)} → {len(new_results)} items)"
+            )
+            self.results = new_results
+            self.rebuild_results_ui()
+        else:
             print(
-                f"DEBUG: Sample result input: {results[0].get('input', 'No input')[:100]}..."
-            )  # Debug
-        self.results = results or []
-        self.rebuild_results_ui()
+                f"DEBUG: Results unchanged, skipping UI rebuild ({len(self.results)} items)"
+            )
 
     def clear_results(self):
         """Clear all results."""
-        self.results = []
-        self.rebuild_results_ui()
+        if self.results:  # Only rebuild if there were results to clear
+            print("DEBUG: Clearing results, rebuilding UI")
+            self.results = []
+            self.rebuild_results_ui()
+        else:
+            print("DEBUG: Results already empty, skipping UI rebuild")
 
     def _truncate_text(self, text: str, max_length: int = 100) -> str:
         """Truncate text to specified length with ellipsis."""
@@ -60,7 +67,7 @@ class ResultsPanel:
 
         with ui.expansion(
             f"{status_icon} Row {index + 1}: {input_preview}", icon="play_arrow"
-        ).classes("w-full mb-2") as expansion:
+        ).classes("w-full mb-2"):
             with ui.row().classes("w-full gap-4"):
                 # Left side - Input
                 with ui.column().classes("flex-1"):
@@ -160,9 +167,6 @@ class ResultsPanel:
 
     def rebuild_results_ui(self):
         """Rebuild the results display."""
-        print(
-            f"DEBUG: Rebuilding UI, container exists: {self.results_container is not None}, results count: {len(self.results)}"
-        )  # Debug
         if not self.results_container:
             return
 
@@ -170,13 +174,10 @@ class ResultsPanel:
 
         with self.results_container:
             if not self.results:
-                print("DEBUG: No results - showing empty message")  # Debug
                 ui.markdown(
                     "*No results to display. Run tests to see results here.*"
                 ).classes("text-gray-400 italic text-center p-8")
                 return
-
-            print(f"DEBUG: Rendering {len(self.results)} results...")  # Debug
 
             # Results accordions (no header - user will add their own)
             for i, result in enumerate(self.results):

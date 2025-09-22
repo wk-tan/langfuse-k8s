@@ -41,7 +41,7 @@ def attach_gcp_logger(
         )
 
     # Create the structured log handler
-    handler = StructuredLogHandler(
+    _ = StructuredLogHandler(
         project_id=client.project,
         labels={
             "version": version,

@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from langfuse.model import TextPromptClient
 from langfuse_k8s.langfuse.core import (
-    compile_prompt,
     get_traces,
     list_prompts,
 )
@@ -165,9 +164,6 @@ def run_prompt(
 
         # Prepare session info
         session_info = prepare_session_info(user_email, session_id)
-
-        # Compile prompt with variables
-        compiled_prompt = compile_prompt(prompt, all_variables)
 
         # Run LLM
         cached_content = cached_doc if cached_doc else None

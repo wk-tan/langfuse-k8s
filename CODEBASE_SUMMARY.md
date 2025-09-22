@@ -1,7 +1,7 @@
 # LLM Orchestrator - Current Codebase State
 
 *Auto-generated knowledge base for Claude Code session continuity*  
-*Current as of: 2025-08-27*
+*Current as of: 2025-09-22*
 
 ## 🎯 Project Overview
 
@@ -10,6 +10,8 @@
 - **Dataset Generator**: 5-step wizard for cross-join dataset creation from prompt outputs  
 - **Cache Manager**: GCP document storage and processing
 - **Multi-project Langfuse Integration**: Seamless project switching
+- **Multi-provider LLM Support**: OpenAI + Google VertexAI with cost-saving validation
+- **JSON Schema System**: Structured output with OpenAI strict mode compatibility
 
 ## 📁 Current Architecture
 
@@ -56,6 +58,13 @@ llm-orchestrator/
 - `run_dataset_tests()` - Fixed timestamp issue (single batch run_name)
 - Uses optimized `run_name = f"{prompt.name}-{prompt.version}-{batch_timestamp}"`
 
+#### 💰 **`common.py`** - Cost-saving validation utilities ⚡ NEW
+**Purpose**: Prevent expensive API calls by validating compatibility upfront
+**Key Function**:
+- `validate_schema_compatibility()` - Pre-flight checks for JSON schema support
+- Returns `(is_valid, error_message)` with actionable user guidance
+- **Prevents costs**: Blocks unsupported model+schema combinations before API calls
+
 ### Dataset Generator Pages (`ui/pages/`)
 
 #### **`dataset_generator.py`** - 5-Step wizard (REFACTORED)
@@ -71,10 +80,16 @@ llm-orchestrator/
 
 ### UI Components (`ui/components/`)
 - **`project_selector.py`** - Multi-project navigation with global state
-- **`model_settings.py`** - LLM configuration panel
+- **`model_settings.py`** - LLM configuration panel with provider-model relationship
 - **`message_editor.py`** - Prompt composition with variables
 - **`variables_panel.py`** - Dynamic variable management
-- **`dataset_panel.py`** - Batch testing interface
+- **`dataset_panel.py`** - Batch testing interface with validation
+- **`schema_panel.py`** - JSON Schema definition with OpenAI compatibility ⚡ NEW
+
+#### 🔍 **Key UI Validation Points** ⚡ NEW
+- **Run Prompt Button**: `playground.py:393` - Validates schema before execution
+- **Run Dataset Tests**: `playground.py:233` - Validates schema before batch execution  
+- **Cost Prevention**: Both buttons check model+schema compatibility and block invalid combinations
 
 ---
 
@@ -92,9 +107,26 @@ llm-orchestrator/
 - `list_datasets()`, `create_dataset()`, `get_dataset()`
 - `wrap_langfuse_llm_run()` - LLM call tracing with usage tracking
 
+### Multi-Provider LLM Integration ⚡ UPDATED
+
+#### **OpenAI Integration** (`openai/core.py`)
+- `get_openai_models()` - Dynamic model listing with smart filtering
+- `supports_json_schema()` - Compatibility checking for structured output
+- `is_openai_model()` - Model identification for routing
+
+#### **LiteLLM Integration** (`litellm/core.py`) ⚡ NEW
+- `run_litellm_llm()` - Universal LLM execution wrapper
+- `format_openai_json_schema()` - OpenAI strict mode schema formatting
+- `check_model_supports_json_schema()` - Real-time compatibility validation
+- **Fixed Issues**: `additionalProperties: false` + required fields enforcement
+
+#### **VertexAI Integration** (`gcp/vertexai/core.py`)
+- `run_vertexai_llm()` - Google GenAI SDK integration with caching
+- Multiple system instruction concatenation with `"\n\n".join()`
+- `types.Content` structured message format
+
 ### GCP Integration (`gcp/`)
 - **`cloud_storage/core.py`** - GCS file operations with auth fallback
-- **`vertexai/`** - Vertex AI integration
 - **`logging/`** - Cloud Logging
 
 ---
@@ -181,6 +213,35 @@ spec:
 - **Domain Knowledge**: Traces always have outputs (no unnecessary None checks)
 - **Clean Interfaces**: Thin orchestrators with focused delegates
 
+### **Cost-Saving Patterns** ⚡ NEW
+- **Pre-flight Validation**: Check model+schema compatibility before API calls
+- **Upfront Error Prevention**: Block incompatible combinations with clear messaging
+- **User Guidance**: Provide actionable suggestions (change model or remove schema)
+
+---
+
+## 🚨 Common Issues & Solutions
+
+### **OpenAI JSON Schema Errors** ⚡ CRITICAL
+**Error**: `Invalid schema for response_format 'response_schema': In context=(), 'additionalProperties' is required`
+- **Fix**: `format_openai_json_schema()` automatically adds `"additionalProperties": false`
+- **Location**: `components/langfuse_k8s/litellm/core.py:47`
+
+**Error**: `'required' is required to be supplied and to be an array including every key in properties`  
+- **Fix**: Schema panel defaults all fields to required (`"required": "true"`)
+- **Location**: `bases/langfuse_k8s/playground/ui/components/schema_panel.py:120`
+- **User Action**: All schema fields default to required (recommended for OpenAI)
+
+### **Model Compatibility Issues**
+- **Validation Point**: Both Run buttons call `validate_schema_compatibility()`
+- **Prevention**: Cost-saving pre-checks before expensive API calls
+- **User Experience**: 8-second error notifications with clear guidance
+
+### **System Message Handling**
+- **VertexAI**: Multiple system messages concatenated with `"\n\n"`
+- **OpenAI/LiteLLM**: Handles system messages natively in message array
+- **Location**: System instruction logic in `gcp/vertexai/core.py`
+
 ---
 
 ## 🎯 Key User Workflows
@@ -192,10 +253,23 @@ spec:
 4. **Map Variables** → Define output variable names with validation
 5. **Generate Dataset** → Cross-join using cached data (0 API calls)
 
-### **Prompt Testing** (Playground)
+### **Prompt Testing** (Playground) ⚡ UPDATED
 - Single/batch testing with model parameter configuration
+- **Cost-Saving Validation**: Pre-flight schema compatibility checks
 - Dataset integration with consistent run_name timestamps
 - Variable management with dynamic detection
+- **JSON Schema Support**: OpenAI strict mode compatible structured output
+
+### **Schema Definition Workflow** ⚡ NEW
+1. **Define Fields** → Key, type, description (all default to required)
+2. **Validate Compatibility** → Automatic pre-checks before execution
+3. **Execute with Confidence** → No wasted API calls on unsupported combinations
+
+### **Cache-Model Relationship** ⚡ NEW
+1. **Cache Selection** → Model automatically set to cache's model and locked
+2. **Model Protection** → Provider/Model dropdowns disabled when cache selected
+3. **Smart Notifications** → Shows model change message with previous model
+4. **Free Selection** → Model controls re-enabled when cache cleared
 
 ### **Cache Management**
 - GCS document browsing and processing

@@ -13,10 +13,11 @@ dependencies = [
     "fastapi>=0.115.12",
     "google-cloud-aiplatform>=1.98.0",
     "google-cloud-logging>=3.12.1",
-    "nicegui>=2.22.2",
     "html2text>=2025.4.15",
     "itsdangerous>=2.2.0",
     "langfuse==2.60.9",
+    "litellm>=1.77.1",
+    "nicegui>=2.22.2",
     "pydantic-settings>=2.9.1",
 ]
 
@@ -48,6 +49,8 @@ allow-direct-references = true
 [tool.polylith.bricks]
 "bases/langfuse_k8s/playground" = "langfuse_k8s/playground"
 "components/langfuse_k8s/langfuse" = "langfuse_k8s/langfuse"
+"components/langfuse_k8s/litellm" = "langfuse_k8s/litellm"
+"components/langfuse_k8s/openai" = "langfuse_k8s/openai"
 "components/langfuse_k8s/settings" = "langfuse_k8s/settings"
 
 [tool.pyright]

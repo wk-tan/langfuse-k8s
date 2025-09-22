@@ -27,6 +27,7 @@ class PromptPlaygroundSettings(Settings):  # to change to Settings
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str
     SECRET_KEY: str
+    OPENAI_API_KEY: str
 
     LANGFUSE_HOST: str = "https://sandbox-langfuse.pulsifi.dev"
     LANGFUSE_API_KEYS: dict[str, APIKeys]

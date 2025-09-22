@@ -3,7 +3,6 @@ from typing import Dict, List
 import requests
 
 from langfuse.model import (
-    ChatPromptClient,
     TextPromptClient,
 )
 
@@ -20,7 +19,7 @@ def list_datasets(host, public_key, secret_key):
     if response.status_code == 200:
         datasets = response.json()
         dataset_names = [d["name"] for d in datasets["data"]]
-        print("Dataset Names:", dataset_names)
+        # Remove excessive logging: print("Dataset Names:", dataset_names)
     else:
         dataset_names = []
         print(
@@ -113,14 +112,6 @@ def get_prompt_by_version(langfuse_client, prompt_name, version=None):
 def compile_prompt(prompt, variants):
     formatted_prompt = prompt.compile(**variants)
 
-    if isinstance(prompt, ChatPromptClient):
-        formatted_prompt = "\n".join(
-            [
-                f"{msg['role'].capitalize()}: {msg['content']}"
-                for msg in formatted_prompt
-            ]
-        )
-
     return formatted_prompt
 
 
@@ -173,19 +164,27 @@ def wrap_langfuse_llm_run(
         user_id=session_info.get("user_email", "anonymous"),
         session_id=session_info.get("session_id"),
         tags=tags,
-        input=variants,
+        # input=variants,
     )
 
     formatted_prompt = compile_prompt(prompt, variants)
 
     output_text, usage_details, cost_details = run_llm(formatted_prompt, prompt.config)
 
+    input_variables = {
+        "variable": {k: v for k, v in variants.items() if k in prompt.variables}
+    }
+
+    if isinstance(prompt, TextPromptClient):
+        input_values = {"prompt": formatted_prompt, **input_variables}
+    else:
+        input_values = {"messages": formatted_prompt, **input_variables}
+
     generation = trace.generation(
         name=prompt.name,
         model=prompt.config.get("model", "unknown_model"),
-        input=variants,
+        input=input_variables,
         model_parameters=prompt.config.get("parameters", {}),
-        # prompt=formatted_prompt,  # Log the actual compiled prompt
         prompt_name=prompt.name,
         prompt_version=prompt.version,
     )
@@ -196,6 +195,7 @@ def wrap_langfuse_llm_run(
         cost_details=cost_details,
     )
     trace.update(
+        input=input_values,
         output=output_text,
     )
     # Ensure client flushes data before function returns if needed, or rely on auto-flushing

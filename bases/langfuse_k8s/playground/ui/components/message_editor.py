@@ -154,6 +154,12 @@ class MessageEditorChatPrompt(BaseMessageEditor):
             self._notify_change()
             ui.notify(f"Moved message {index + 1} down")
 
+    def update_text_prompt(self, content: str):
+        """Update the first message content (for compatibility with text prompt mode)."""
+        if self.messages:
+            self.messages[0]["content"] = content
+            self._notify_change()
+
 
 class MessageEditor:
     def __init__(self, on_messages_change=None):
@@ -209,7 +215,9 @@ class MessageEditor:
                 .classes("w-full")
             )
             text.on_value_change(
-                lambda e: self.current_editor.update_text_prompt(e.value) if hasattr(self.current_editor, 'update_text_prompt') else None  # pyright: ignore
+                lambda e: self.current_editor.update_text_prompt(e.value)
+                if hasattr(self.current_editor, "update_text_prompt")
+                else None  # pyright: ignore
             )
 
         else:

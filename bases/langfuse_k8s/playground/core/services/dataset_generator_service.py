@@ -257,7 +257,6 @@ class DatasetGeneratorService:
                 return dataset_info
 
             dataset_items = dataset_info["items"]
-            dataset_item_ids = [item.id for item in dataset_items]
             collected_data = []
 
             # Reuse cached traces from validation step to avoid redundant API calls!
