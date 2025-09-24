@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.7.0 (2025-09-24)
+
+### Features
+
+- Update openai dropdown in Playground ([#48](https://github.com/Pulsifi/de-langfuse-k8s/pull/48),
+  [`f210cff`](https://github.com/Pulsifi/de-langfuse-k8s/commit/f210cff378f1e5dd3043d5d37b1ef9dd408e2044))
+
+DA-788
+
+
 ## v1.6.0 (2025-09-22)
 
 ### Features
