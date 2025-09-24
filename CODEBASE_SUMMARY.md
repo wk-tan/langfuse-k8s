@@ -112,7 +112,6 @@ llm-orchestrator/
 #### **OpenAI Integration** (`openai/core.py`)
 - `get_openai_models()` - Dynamic model listing with smart filtering
 - `supports_json_schema()` - Compatibility checking for structured output
-- `is_openai_model()` - Model identification for routing
 
 #### **LiteLLM Integration** (`litellm/core.py`) ⚡ NEW
 - `run_litellm_llm()` - Universal LLM execution wrapper
