@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.8.0 (2025-09-30)
+
+### Features
+
+- Implement async in LLM function call ([#49](https://github.com/Pulsifi/de-langfuse-k8s/pull/49),
+  [`f51363e`](https://github.com/Pulsifi/de-langfuse-k8s/commit/f51363e7676bb55d2aaeb32ee95dd3a2741d4acd))
+
+DA-788
+
+
 ## v1.7.0 (2025-09-24)
 
 ### Features
