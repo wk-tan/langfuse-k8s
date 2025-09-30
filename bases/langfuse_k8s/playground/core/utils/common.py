@@ -9,7 +9,7 @@ from langfuse_k8s.settings.core import PromptPlaygroundSettings
 settings = PromptPlaygroundSettings()  # pyright: ignore
 
 
-def run_llm_wrapper(
+async def run_llm_wrapper(
     langfuse_client,
     prompt,
     variants,
@@ -23,7 +23,7 @@ def run_llm_wrapper(
     print("use_cag", cached_content)
     if prompt.config["provider"] == "Google":
         run_llm = run_vertexai_llm(cached_content)
-        llm_response = wrap_langfuse_llm_run(
+        llm_response = await wrap_langfuse_llm_run(
             run_llm,
             langfuse_client,
             prompt,
@@ -37,7 +37,7 @@ def run_llm_wrapper(
     elif prompt.config["provider"] == "OpenAI":
         # OpenAI provider uses LiteLLM for execution (no caching support)
         run_llm = run_litellm_llm(None)
-        llm_response = wrap_langfuse_llm_run(
+        llm_response = await wrap_langfuse_llm_run(
             run_llm,
             langfuse_client,
             prompt,

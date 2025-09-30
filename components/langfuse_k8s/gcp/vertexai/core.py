@@ -1,7 +1,11 @@
 from google import genai
 from google.genai import types
 
+# Create sync client for backwards compatibility (if needed)
 client = genai.Client(vertexai=True, location="us-central1")
+
+# Create and maintain async client for async operations
+async_client = genai.Client(vertexai=True, location="us-central1").aio
 
 
 MODEL_PRICING = {
@@ -73,7 +77,7 @@ def calculate_vertexai_response_cost(response, model):
 
 
 def run_vertexai_llm(cache_name: str | None):
-    def wrapper(formatted_prompt, prompt_config: dict):
+    async def async_wrapper(formatted_prompt, prompt_config: dict):
         # Handle different prompt formats
         if isinstance(formatted_prompt, list):
             # Chat format - convert to proper types.Content format
@@ -129,16 +133,22 @@ def run_vertexai_llm(cache_name: str | None):
             config_params["response_mime_type"] = "application/json"
             config_params["response_schema"] = json_schema
 
-        response = client.models.generate_content(
-            model=prompt_config["model"],
-            contents=contents,
-            config=types.GenerateContentConfig(**config_params),
-        )
+        try:
+            # Use the pre-initialized async client
+            response = await async_client.models.generate_content(
+                model=prompt_config["model"],
+                contents=contents,
+                config=types.GenerateContentConfig(**config_params),
+            )
 
-        usage_details, cost_details = calculate_vertexai_response_cost(
-            response, prompt_config["model"]
-        )
+            usage_details, cost_details = calculate_vertexai_response_cost(
+                response, prompt_config["model"]
+            )
 
-        return response.text, usage_details, cost_details
+            return response.text, usage_details, cost_details
 
-    return wrapper
+        except Exception as e:
+            print(f"Error in VertexAI async generation: {e}")
+            raise  # Re-raise the exception so it can be handled upstream
+
+    return async_wrapper

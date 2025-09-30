@@ -116,7 +116,7 @@ def compile_prompt(prompt, variants):
 
 
 # @observe(as_type="generation") # Removed decorator
-def wrap_langfuse_llm_run(
+async def wrap_langfuse_llm_run(
     run_llm,
     langfuse_client,
     prompt,
@@ -169,7 +169,9 @@ def wrap_langfuse_llm_run(
 
     formatted_prompt = compile_prompt(prompt, variants)
 
-    output_text, usage_details, cost_details = run_llm(formatted_prompt, prompt.config)
+    output_text, usage_details, cost_details = await run_llm(
+        formatted_prompt, prompt.config
+    )
 
     input_variables = {
         "variable": {k: v for k, v in variants.items() if k in prompt.variables}

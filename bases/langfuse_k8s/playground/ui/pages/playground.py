@@ -71,6 +71,7 @@ class PromptPlayground:
         self.output_display: Optional[ui.markdown] = None
         self.cached_docs_select: Optional[ui.select] = None
         self._running_notification: Optional[Any] = None
+        self.run_prompt_button: Optional[ui.button] = None
 
         # Loading state to prevent recursive calls
         self._loading_prompt = False
@@ -213,9 +214,12 @@ class PromptPlayground:
 
             return None
 
-    def on_dataset_run_tests(self, selected_row_indices: List[int]):
+    async def on_dataset_run_tests(self, selected_row_indices: List[int]):
         """Handle dataset test execution from dataset panel."""
         try:
+            # Clear previous results immediately to avoid confusion
+            self.dataset_panel.results_panel.clear_results()
+
             # Get current selections from local state
             project_name = global_state.get_current_project()
             prompt_name = self.current_prompt
@@ -263,8 +267,14 @@ class PromptPlayground:
             # Get session info for langfuse tracing
             session_info = auth_manager.get_session_info_for_langfuse()
 
+            # Define callback for progressive result display
+            def on_single_result(result):
+                """Callback to display each result as it completes."""
+                print("DEBUG: Received single result, adding to UI")
+                self.dataset_panel.add_result(result)
+
             # Execute tests using dataset service (it manages its own selections internally)
-            results, error = dataset_service.run_dataset_tests(
+            results, error = await dataset_service.run_dataset_tests(
                 project_name=project_name,
                 prompt_name=prompt_name,
                 prompt_type=prompt_type,
@@ -275,22 +285,36 @@ class PromptPlayground:
                 cached_doc=self.current_cached_doc,  # This passes the cache info
                 user_email=session_info["user_email"],
                 session_id=session_info["session_id"],
+                on_result_callback=on_single_result,
             )
 
             if error:
                 ui.notify(f"Error running tests: {error}", type="negative")
                 print(f"DEBUG: Test error: {error}")  # Debug
+                # Re-enable run tests button on error from dataset service
+                if self.dataset_panel.run_tests_button:
+                    self.dataset_panel.run_tests_button.props("disable=false")
             else:
                 results_count = len(results) if results else 0
                 print(
                     f"DEBUG: Tests completed, results count: {results_count}"
                 )  # Debug
                 ui.notify(f"Completed tests on {results_count} items!", type="positive")
-                # Display results in the dataset panel's results component
-                if results:
-                    self.dataset_panel.display_results(results)
+                # Results are already displayed progressively via callback
+                # Just dismiss the running notification from the dataset panel
+                if self.dataset_panel._running_notification:
+                    self.dataset_panel._running_notification.dismiss()
+                # Re-enable run tests button on successful completion
+                if self.dataset_panel.run_tests_button:
+                    self.dataset_panel.run_tests_button.props("disable=false")
 
         except Exception as e:
+            # Dismiss running notification on error
+            if self.dataset_panel._running_notification:
+                self.dataset_panel._running_notification.dismiss()
+            # Re-enable run tests button on error
+            if self.dataset_panel.run_tests_button:
+                self.dataset_panel.run_tests_button.props("disable=false")
             ui.notify(f"Error running tests: {str(e)}", type="negative")
 
     def load_prompt_content(self, project_name: str, prompt_name: str):
@@ -449,18 +473,28 @@ class PromptPlayground:
             ui.notify(error_message, type="negative", timeout=8000)
             return
 
+        # Disable run button to prevent spam clicks
+        if self.run_prompt_button:
+            self.run_prompt_button.props("disable")
+
+        # Clear existing output to avoid confusion
+        if self.output_display:
+            self.output_display.content = "🔄 Running prompt..."
+        if self.input_display:
+            self.input_display.content = "🔄 Processing..."
+
         # Show notification immediately and store reference to dismiss it later
         self._running_notification = ui.notification(
-            "Running prompt...", type="ongoing"
+            "Running prompt...", type="ongoing", timeout=None
         )
 
-        # Use timer to delay execution slightly so notification shows first
-        ui.timer(0.1, lambda: self._execute_prompt(), once=True)
+        # Use async execution to prevent blocking the UI
+        ui.timer(0.1, lambda: self._execute_prompt_async(), once=True)
 
-    def _execute_prompt(self):
-        """Internal method to execute the prompt after notification is shown."""
+    async def _execute_prompt_async(self):
+        """Async wrapper to execute prompt without blocking the UI."""
         try:
-            # Get current selections from local state
+            # Get current selections from local state (synchronous parts)
             project_name = global_state.get_current_project()
             prompt_name = self.current_prompt
 
@@ -474,7 +508,7 @@ class PromptPlayground:
                 self.current_cached_doc, "running"
             )
 
-            # Get current state from components
+            # Get current state from components (synchronous parts)
             messages = self.message_editor.get_non_empty_messages()
             prompt_type = self.message_editor.prompt_type
             variables = self.variables_panel.get_variables()
@@ -488,9 +522,7 @@ class PromptPlayground:
                 )
 
             # Prepare formatted prompt for input display
-            formatted_prompt = self.message_editor.get_formatted_prompt(
-                variables
-            )  # TODO
+            formatted_prompt = self.message_editor.get_formatted_prompt(variables)
 
             # Update input display immediately
             if self.input_display:
@@ -499,8 +531,8 @@ class PromptPlayground:
             # Get session info for langfuse tracing
             session_info = auth_manager.get_session_info_for_langfuse()
 
-            # Execute the prompt
-            result, error = prompt_service.run_prompt(
+            # Execute the prompt asynchronously
+            result, error = await prompt_service.run_prompt(
                 project_name=project_name,
                 prompt_name=prompt_name,
                 prompt_type=prompt_type,
@@ -518,6 +550,10 @@ class PromptPlayground:
             if self._running_notification:
                 self._running_notification.dismiss()
 
+            # Re-enable run button
+            if self.run_prompt_button:
+                self.run_prompt_button.props("disable=false")
+
             # Update output display
             if error:
                 ui.notify(f"Error: {error}", type="negative")
@@ -532,6 +568,10 @@ class PromptPlayground:
             # Dismiss the running notification even on error
             if self._running_notification:
                 self._running_notification.dismiss()
+
+            # Re-enable run button even on error
+            if self.run_prompt_button:
+                self.run_prompt_button.props("disable=false")
 
             ui.notify(f"Error executing prompt: {str(e)}", type="negative")
             if self.output_display:
@@ -775,7 +815,9 @@ class PromptPlayground:
                                 "border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"
                             )
                         ):
-                            ui.button("▶ Run Prompt", on_click=self.run_prompt).classes(
+                            self.run_prompt_button = ui.button(
+                                "▶ Run Prompt", on_click=self.run_prompt
+                            ).classes(
                                 "w-full bg-black hover:bg-gray-800 text-white py-3 text-lg font-semibold rounded-lg shadow-md transition-colors"
                             )
 

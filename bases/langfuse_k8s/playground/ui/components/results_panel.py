@@ -16,6 +16,7 @@ class ResultsPanel:
         self.results: List[Dict[str, Any]] = []
         self.results_container: Optional[ui.column] = None
         self.modal_dialog: Optional[ui.dialog] = None
+        self._pending_update = False  # Flag to prevent multiple pending updates
 
     def set_results(self, results: List[Dict[str, Any]]):
         """Set the results to display."""
@@ -32,6 +33,23 @@ class ResultsPanel:
             print(
                 f"DEBUG: Results unchanged, skipping UI rebuild ({len(self.results)} items)"
             )
+
+    def add_result(self, result: Dict[str, Any]):
+        """Add a single result and update the UI incrementally with conservative batching."""
+        print(f"DEBUG: Adding single result, total will be {len(self.results) + 1}")
+        self.results.append(result)
+
+        # Use conservative timer-based batching to prevent rapid UI rebuilds
+        if not self._pending_update:
+            self._pending_update = True
+            # Use longer delay (1 second) to ensure we don't overwhelm the UI
+            ui.timer(1.0, lambda: self._execute_batched_update(), once=True)
+
+    def _execute_batched_update(self):
+        """Execute the batched UI update."""
+        self._pending_update = False
+        print(f"DEBUG: Executing batched UI update for {len(self.results)} results")
+        self.rebuild_results_ui()
 
     def clear_results(self):
         """Clear all results."""

@@ -1,7 +1,7 @@
 # LLM Orchestrator - Current Codebase State
 
 *Auto-generated knowledge base for Claude Code session continuity*  
-*Current as of: 2025-09-22*
+*Current as of: 2025-09-29*
 
 ## 🎯 Project Overview
 
@@ -54,9 +54,11 @@ llm-orchestrator/
 - **Cache Format**: `traces_{user_id}_{timestamp}_{cache_hash}.json`
 - **Expiry**: 1 hour with auto-cleanup
 
-#### ⚡ **`dataset_service.py`** - Playground dataset testing
-- `run_dataset_tests()` - Fixed timestamp issue (single batch run_name)
+#### ⚡ **`dataset_service.py`** - Async playground dataset testing
+- `run_dataset_tests()` - Fully async with progressive result callbacks
 - Uses optimized `run_name = f"{prompt.name}-{prompt.version}-{batch_timestamp}"`
+- **Progressive Display**: `on_result_callback` parameter for real-time result streaming
+- **Async Pipeline**: All LLM operations use await for non-blocking execution
 
 #### 💰 **`common.py`** - Cost-saving validation utilities ⚡ NEW
 **Purpose**: Prevent expensive API calls by validating compatibility upfront
@@ -78,13 +80,15 @@ llm-orchestrator/
 
 **Pattern**: Single responsibility handlers with clean delegation
 
-### UI Components (`ui/components/`)
-- **`project_selector.py`** - Multi-project navigation with global state
+### UI Components (`ui/components/`) ⚡ ENHANCED
+
+- **`project_selector.py`** - Multi-project navigation with alphabetical prompt sorting
 - **`model_settings.py`** - LLM configuration panel with provider-model relationship
 - **`message_editor.py`** - Prompt composition with variables
 - **`variables_panel.py`** - Dynamic variable management
-- **`dataset_panel.py`** - Batch testing interface with validation
-- **`schema_panel.py`** - JSON Schema definition with OpenAI compatibility ⚡ NEW
+- **`dataset_panel.py`** - Async batch testing with progressive results and persistent notifications
+- **`results_panel.py`** - Progressive result display with 1-second batching to prevent JavaScript timeouts
+- **`schema_panel.py`** - JSON Schema definition with OpenAI compatibility
 
 #### 🔍 **Key UI Validation Points** ⚡ NEW
 - **Run Prompt Button**: `playground.py:393` - Validates schema before execution
@@ -107,20 +111,27 @@ llm-orchestrator/
 - `list_datasets()`, `create_dataset()`, `get_dataset()`
 - `wrap_langfuse_llm_run()` - LLM call tracing with usage tracking
 
-### Multi-Provider LLM Integration ⚡ UPDATED
+### Multi-Provider LLM Integration ⚡ FULLY ASYNC
+
+#### **Async Architecture** ⚡ NEW
+- **Complete Pipeline**: All LLM operations converted to async/await to prevent UI blocking
+- **NiceGUI Compatibility**: Non-blocking execution preserves UI responsiveness during long-running operations
+- **Progressive Results**: Real-time dataset result display as each item completes
 
 #### **OpenAI Integration** (`openai/core.py`)
-- `get_openai_models()` - Dynamic model listing with smart filtering
-- `supports_json_schema()` - Compatibility checking for structured output
+- `get_openai_models()` - Dynamic model listing with smart filtering (cached on startup)
+- OpenAI models fetched once at application launch for optimal performance
 
-#### **LiteLLM Integration** (`litellm/core.py`) ⚡ NEW
-- `run_litellm_llm()` - Universal LLM execution wrapper
+#### **LiteLLM Integration** (`litellm/core.py`) ⚡ ASYNC + ENHANCED
+- `run_litellm_llm()` - Fully async universal LLM wrapper using `acompletion()`
 - `format_openai_json_schema()` - OpenAI strict mode schema formatting
 - `check_model_supports_json_schema()` - Real-time compatibility validation
-- **Fixed Issues**: `additionalProperties: false` + required fields enforcement
+- **Empty Response Handling**: Comprehensive error detection for reasoning models (GPT-5/o3) with helpful guidance
+- **Token Consumption**: Detects when reasoning consumes all tokens, suggests higher limits
 
-#### **VertexAI Integration** (`gcp/vertexai/core.py`)
-- `run_vertexai_llm()` - Google GenAI SDK integration with caching
+#### **VertexAI Integration** (`gcp/vertexai/core.py`) ⚡ ASYNC
+- `run_vertexai_llm()` - Fully async Google GenAI SDK integration with pre-initialized client
+- Uses `async_client = genai.Client(vertexai=True, location="us-central1").aio`
 - Multiple system instruction concatenation with `"\n\n".join()`
 - `types.Content` structured message format
 
@@ -193,6 +204,7 @@ spec:
 ### **Service Architecture**
 - **Handler Delegation**: Large components split into focused service handlers
 - **Single Responsibility**: Each handler manages one specific concern
+- **Async-First Design**: Complete async/await pipeline for non-blocking operations
 - **Caching Strategy**: Intelligent caching with automatic cleanup
 - **State Management**: Global state for cross-component coordination
 
@@ -201,6 +213,8 @@ spec:
 - **Cache-First Architecture**: Check cache before API calls
 - **Local Filtering**: Process cached data locally vs. API filtering
 - **Filename-Based Validation**: Avoid file I/O for cache expiry checks
+- **Progressive UI Updates**: Real-time result streaming with batched DOM updates (1-second intervals)
+- **JavaScript Timeout Prevention**: Batching prevents browser timeouts during rapid UI rebuilds
 
 ### **Error Handling**
 - **Graceful Degradation**: Cache misses handled with fallback API calls
@@ -220,6 +234,19 @@ spec:
 ---
 
 ## 🚨 Common Issues & Solutions
+
+### **Empty Response Handling** ⚡ NEW
+**Issue**: GPT-5 and reasoning models returning empty responses due to token consumption
+- **Detection**: Comprehensive finish_reason analysis in `litellm/core.py`
+- **Reasoning Models**: Specific guidance for GPT-5/o3 token consumption patterns
+- **User Guidance**: Actionable suggestions to increase max tokens (2000-5000 for reasoning models)
+- **Error Prevention**: Helpful error messages instead of silent failures
+
+### **Notification Persistence** ⚡ NEW
+**Issue**: Running notifications disappearing despite type="ongoing"
+- **Fix**: Explicit `timeout=None` parameter in dataset panel notifications
+- **Location**: `dataset_panel.py:528` - `ui.notification(..., timeout=None)`
+- **Pattern**: Always set explicit timeout for persistent notifications
 
 ### **OpenAI JSON Schema Errors** ⚡ CRITICAL
 **Error**: `Invalid schema for response_format 'response_schema': In context=(), 'additionalProperties' is required`
@@ -252,9 +279,12 @@ spec:
 4. **Map Variables** → Define output variable names with validation
 5. **Generate Dataset** → Cross-join using cached data (0 API calls)
 
-### **Prompt Testing** (Playground) ⚡ UPDATED
-- Single/batch testing with model parameter configuration
+### **Prompt Testing** (Playground) ⚡ FULLY ASYNC
+- **Async Execution**: Non-blocking single/batch testing preserves UI responsiveness
+- **Progressive Results**: Real-time dataset result display as each item completes
+- **Immediate Clearing**: Results cleared immediately when starting new tests
 - **Cost-Saving Validation**: Pre-flight schema compatibility checks
+- **Persistent Notifications**: Running notifications with explicit timeout=None
 - Dataset integration with consistent run_name timestamps
 - Variable management with dynamic detection
 - **JSON Schema Support**: OpenAI strict mode compatible structured output

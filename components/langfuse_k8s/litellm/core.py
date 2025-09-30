@@ -1,7 +1,6 @@
 from typing import Any, Dict, List, Tuple
 
-import litellm
-from litellm import completion
+from litellm import acompletion
 from litellm.cost_calculator import completion_cost
 from litellm.litellm_core_utils.get_supported_openai_params import (
     get_supported_openai_params,
@@ -9,7 +8,7 @@ from litellm.litellm_core_utils.get_supported_openai_params import (
 from litellm.utils import supports_response_schema
 
 # Configure LiteLLM for JSON Schema validation
-litellm.enable_json_schema_validation = True
+# litellm.enable_json_schema_validation = True
 # litellm.set_verbose = True  # Enable verbose logging for debugging
 
 # Note: Model pricing is now handled by LiteLLM's built-in completion_cost() function
@@ -149,19 +148,10 @@ def build_litellm_config(prompt_config: Dict[str, Any]) -> Dict[str, Any]:
 
     # Add JSON Schema configuration if present and supported
     if prompt_config.get("schemas"):
-        model = prompt_config["model"]
         json_schema = prompt_config["schemas"]
 
         # Check if model supports JSON schema
-        if check_model_supports_json_schema(model):
-            # Use OpenAI-compatible format for models that support it
-            config["response_format"] = format_openai_json_schema(json_schema)
-            print(f"DEBUG: Using JSON schema for {model}")
-        else:
-            print(
-                f"WARNING: Model {model} does not support JSON schema, skipping structured output"
-            )
-            # Don't add response_format - let the model respond in natural text
+        config["response_format"] = format_openai_json_schema(json_schema)
 
     return config
 
@@ -177,18 +167,19 @@ def run_litellm_llm(cache_name: str | None = None):
         Function that executes LiteLLM completion
     """
 
-    def wrapper(formatted_prompt, prompt_config: dict):
+    async def async_wrapper(formatted_prompt, prompt_config: dict):
         # Convert prompt to messages format
         messages = convert_to_litellm_messages(formatted_prompt)
 
         # Build LiteLLM configuration (no need to extract system - LiteLLM handles it)
         litellm_config = build_litellm_config(prompt_config)
 
-        # Execute LiteLLM completion
-        response = completion(messages=messages, **litellm_config)
+        # Execute LiteLLM async completion
+        response = await acompletion(messages=messages, **litellm_config)
 
-        print(f"Submitted messages: {messages}")
+        # print(f"Submitted messages: {messages}")
         print(f"LiteLLM config: {litellm_config}")
+        # print(response)
 
         # Calculate usage and cost using LiteLLM's built-in cost calculation
         usage_details, cost_details = calculate_litellm_response_cost(response)
@@ -196,9 +187,56 @@ def run_litellm_llm(cache_name: str | None = None):
         # Extract response text
         response_text = response.choices[0].message.content  # pyright: ignore
 
+        # Check for empty response and provide helpful guidance
+        if not response_text or response_text.strip() == "":
+            finish_reason = response.choices[0].finish_reason  # pyright: ignore
+            model = litellm_config["model"]
+
+            # Build helpful error message based on finish reason
+            if finish_reason == "length":
+                reasoning_models = ["gpt-5", "o3-", "chatgpt-5"]
+                is_reasoning_model = any(
+                    reasoning_model in model.lower()
+                    for reasoning_model in reasoning_models
+                )
+
+                if is_reasoning_model:
+                    error_msg = (
+                        f"Empty response from {model}. "
+                        f"Reason: '{finish_reason}' - All tokens were likely consumed by reasoning. "
+                        f"Solution: Increase max tokens significantly (try 2000-5000) for reasoning models."
+                    )
+                else:
+                    error_msg = (
+                        f"Empty response from {model}. "
+                        f"Reason: '{finish_reason}' - Token limit reached before completion. "
+                        f"Solution: Increase max tokens or shorten your prompt."
+                    )
+            elif finish_reason == "content_filter":
+                error_msg = (
+                    f"Empty response from {model}. "
+                    f"Reason: '{finish_reason}' - Content was filtered. "
+                    f"Solution: Modify your prompt to avoid triggering content filters."
+                )
+            elif finish_reason == "stop":
+                error_msg = (
+                    f"Empty response from {model}. "
+                    f"Reason: '{finish_reason}' - Model stopped without generating content. "
+                    f"Solution: Try rephrasing your prompt or adjusting temperature."
+                )
+            else:
+                error_msg = (
+                    f"Empty response from {model}. "
+                    f"Reason: '{finish_reason}'. "
+                    f"Solution: Check your prompt and model settings."
+                )
+
+            # Raise as an error to force user attention
+            raise ValueError(error_msg)
+
         return response_text, usage_details, cost_details
 
-    return wrapper
+    return async_wrapper
 
 
 def supports_caching(model_name: str) -> bool:
@@ -218,29 +256,3 @@ def supports_caching(model_name: str) -> bool:
     # Only Google VertexAI models support caching
     google_prefixes = ["gemini-", "models/gemini-"]
     return any(model_name.startswith(prefix) for prefix in google_prefixes)
-
-
-def supports_json_schema(model_name: str) -> bool:
-    """
-    Check if a model supports JSON schema structured output.
-
-    Args:
-        model_name: The model name to check
-
-    Returns:
-        True if JSON schema is supported, False otherwise
-    """
-    # Handle None or empty model names safely
-    if not model_name:
-        return False
-
-    try:
-        # Import here to avoid circular dependencies
-        from langfuse_k8s.litellm.core import check_model_supports_json_schema
-
-        return check_model_supports_json_schema(model_name)
-    except Exception as e:
-        print(f"Warning: Could not check JSON schema support for {model_name}: {e}")
-        # Fallback: assume most OpenAI models support it, Google models vary
-        openai_prefixes = ["gpt-", "o1-", "o3-"]
-        return any(model_name.startswith(prefix) for prefix in openai_prefixes)

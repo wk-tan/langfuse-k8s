@@ -5,7 +5,7 @@ Handles dataset loading, testing, and management for NiceGUI interface.
 
 import traceback
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from langfuse_k8s.langfuse.core import (
     compile_prompt,
@@ -132,7 +132,7 @@ class DatasetService:
             if i < len(self.dataset_items)
         ]
 
-    def run_dataset_tests(
+    async def run_dataset_tests(
         self,
         project_name: str,
         prompt_name: str,
@@ -144,6 +144,7 @@ class DatasetService:
         cached_doc: Optional[str] = None,
         user_email: str = "playground_user",
         session_id: str = "playground_session",
+        on_result_callback: Optional[Callable] = None,
     ) -> Tuple[Optional[List[Dict[str, str]]], Optional[str]]:
         """
         Run tests on selected dataset items.
@@ -221,7 +222,7 @@ class DatasetService:
                     run_name=run_name,
                 ) as trace_id:
                     try:
-                        llm_output = run_llm_wrapper(
+                        llm_output = await run_llm_wrapper(
                             langfuse_client,
                             prompt,
                             variables,
@@ -247,7 +248,16 @@ class DatasetService:
 
                 # Format the prompt for display (handles both text and chat formats)
                 display_input = format_prompt_for_display(formatted_prompt)
-                results.append({"input": display_input, "output": llm_output})
+                result_item = {"input": display_input, "output": llm_output}
+                results.append(result_item)
+
+                # Call the callback with the new result for progressive display
+                if on_result_callback:
+                    try:
+                        on_result_callback(result_item)
+                    except Exception as callback_error:
+                        print(f"Error in result callback: {callback_error}")
+                        # Don't let callback errors stop the test execution
 
             return results, None
 

@@ -28,8 +28,11 @@ def load_prompts_for_project(project_name: str) -> dict:
         langfuse_client = get_langfuse_client(project_name, project_config)
         prompts = list_prompts(langfuse_client)
 
+        # Sort prompts alphabetically (case-insensitive)
+        sorted_prompts = sorted(prompts, key=str.lower)
+
         # Return as dict for NiceGUI select options
-        return {prompt: prompt for prompt in prompts}
+        return {prompt: prompt for prompt in sorted_prompts}
     except Exception as e:
         print(f"Error loading prompts for project {project_name}: {e}")
         return {}

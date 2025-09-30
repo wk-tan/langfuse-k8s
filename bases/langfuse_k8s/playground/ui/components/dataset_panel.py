@@ -15,7 +15,7 @@ class DatasetPanel:
 
     def __init__(
         self,
-        on_run_tests: Optional[Callable[[List[int]], None]] = None,
+        on_run_tests: Optional[Callable[[List[int]], Any]] = None,
         get_current_project: Optional[Callable[[], Optional[str]]] = None,
     ):
         """
@@ -42,6 +42,7 @@ class DatasetPanel:
         self.available_variables: List[str] = []
         self.selected_count_label: Optional[ui.label] = None
         self._running_notification: Optional[Any] = None
+        self.run_tests_button: Optional[ui.button] = None
 
         # Results panel
         self.results_panel = ResultsPanel()
@@ -505,8 +506,19 @@ class DatasetPanel:
             self._running_notification.dismiss()
         else:
             print("DEBUG: No running notification to dismiss")  # Debug
+
+        # Re-enable run tests button
+        if self.run_tests_button:
+            self.run_tests_button.props("disable=false")
+
         print("DEBUG: Calling results_panel.set_results...")  # Debug
         self.results_panel.set_results(results)
+
+    def add_result(self, result: Dict[str, Any]):
+        """Add a single result to the results panel (without dismissing running notification)."""
+        print("DEBUG: add_result called for single result")
+        # Add result without dismissing the running notification - tests are still ongoing
+        self.results_panel.add_result(result)
 
     def run_tests(self):
         """Execute the prompt with current configuration."""
@@ -516,20 +528,29 @@ class DatasetPanel:
             ui.notify("No dataset items selected", type="warning")
             return
 
-        # Show running notification
-        self._running_notification = ui.notification(
-            "Running dataset tests...", type="ongoing"
-        )
-        # Use timer to delay execution slightly so notification shows first
-        ui.timer(0.1, lambda: self._run_tests(), once=True)
+        # Disable run tests button to prevent spam clicks
+        if self.run_tests_button:
+            self.run_tests_button.props("disable")
 
-    def _run_tests(self):
+        # Show running notification
+        print("DEBUG: Creating running notification for dataset tests")
+        self._running_notification = ui.notification(
+            "Running dataset tests...", type="ongoing", timeout=None
+        )
+        print(f"DEBUG: Running notification created: {self._running_notification}")
+        # Use timer to delay execution slightly so notification shows first
+        ui.timer(0.1, lambda: self._run_tests_async(), once=True)
+
+    async def _run_tests_async(self):
         if self.on_run_tests:
-            self.on_run_tests(list(self.selected_dataset_rows))
+            await self.on_run_tests(list(self.selected_dataset_rows))
         else:
             ui.notify("No test callback configured", type="warning")
             if self._running_notification:
                 self._running_notification.dismiss()
+            # Re-enable button if no callback configured
+            if self.run_tests_button:
+                self.run_tests_button.props("disable=false")
 
     def build_ui(self):
         """Build the dataset panel UI."""
@@ -571,7 +592,9 @@ class DatasetPanel:
             )  # Hidden by default
 
             # Run tests button
-            ui.button("▶ Run Tests", on_click=self.run_tests).classes(
+            self.run_tests_button = ui.button(
+                "▶ Run Tests", on_click=self.run_tests
+            ).classes(
                 "w-full bg-black hover:bg-gray-800 text-white py-3 text-lg font-semibold rounded-lg shadow-md transition-colors mt-4"
             )
 

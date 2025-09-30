@@ -109,7 +109,7 @@ def get_upstream_traces(project_name: str, prompt_name: str) -> List[str]:
         return []
 
 
-def run_prompt(
+async def run_prompt(
     project_name: str,
     prompt_name: str,
     prompt_type: str,
@@ -167,7 +167,7 @@ def run_prompt(
 
         # Run LLM
         cached_content = cached_doc if cached_doc else None
-        output = run_llm_wrapper(
+        output = await run_llm_wrapper(
             langfuse_client,
             prompt,
             all_variables,
