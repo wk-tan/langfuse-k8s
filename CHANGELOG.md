@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.8.1 (2025-10-01)
+
+### Bug Fixes
+
+- Add flush to langfuse async function ([#50](https://github.com/Pulsifi/de-langfuse-k8s/pull/50),
+  [`f090511`](https://github.com/Pulsifi/de-langfuse-k8s/commit/f0905115dfed22b6ec8b3f28f30aca1943b2a19d))
+
+DA-797
+
+
 ## v1.8.0 (2025-09-30)
 
 ### Features
