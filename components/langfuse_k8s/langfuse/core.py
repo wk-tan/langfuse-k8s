@@ -200,9 +200,8 @@ async def wrap_langfuse_llm_run(
         input=input_values,
         output=output_text,
     )
-    # Ensure client flushes data before function returns if needed, or rely on auto-flushing
-    # langfuse.flush() # Optional: uncomment if immediate flushing is critical
 
+    langfuse_client.flush()
     return output_text
 
 
