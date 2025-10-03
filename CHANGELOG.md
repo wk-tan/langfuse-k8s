@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.9.0 (2025-10-03)
+
+### Features
+
+- Bump Langfuse version ([#51](https://github.com/Pulsifi/de-langfuse-k8s/pull/51),
+  [`43bf082`](https://github.com/Pulsifi/de-langfuse-k8s/commit/43bf08264db2a55153dc5d49213db71a5892c259))
+
+DA-789
+
+
 ## v1.8.1 (2025-10-01)
 
 ### Bug Fixes
