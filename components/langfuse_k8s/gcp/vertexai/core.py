@@ -32,16 +32,6 @@ MODEL_PRICING = {
     "gemini-2.0-flash-lite": {
         "flat": {"input": 0.075 / 1_000_000, "output": 0.30 / 1_000_000},
     },
-    "gemini-1.5-flash-002": {
-        "low": {"input": 0.075 / 1_000_000, "output": 0.30 / 1_000_000},
-        "high": {"input": 0.15 / 1_000_000, "output": 0.60 / 1_000_000},
-        "threshold": 128_000,
-    },
-    "gemini-1.5-pro-002": {
-        "low": {"input": 1.25 / 1_000_000, "output": 5.00 / 1_000_000},
-        "high": {"input": 2.50 / 1_000_000, "output": 10.00 / 1_000_000},
-        "threshold": 128_000,
-    },
 }
 
 

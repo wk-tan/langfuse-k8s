@@ -11,53 +11,26 @@ settings = PromptPlaygroundSettings()  # pyright: ignore
 
 async def run_llm_wrapper(
     langfuse_client,
+    root_span,
     prompt,
     variants,
     session_info,
-    trace_id=None,
     cached_content=None,
-    dataset_id=None,
-    dataset_item_id=None,
     dataset_run_name=None,
 ) -> str:
     print("use_cag", cached_content)
     if prompt.config["provider"] == "Google":
         run_llm = run_vertexai_llm(cached_content)
-        llm_response = await wrap_langfuse_llm_run(
-            run_llm,
-            langfuse_client,
-            prompt,
-            variants,
-            session_info,
-            trace_id,
-            dataset_id,
-            dataset_item_id,
-            dataset_run_name,
-        )
-    elif prompt.config["provider"] == "OpenAI":
-        # OpenAI provider uses LiteLLM for execution (no caching support)
-        run_llm = run_litellm_llm(None)
-        llm_response = await wrap_langfuse_llm_run(
-            run_llm,
-            langfuse_client,
-            prompt,
-            variants,
-            session_info,
-            trace_id,
-            dataset_id,
-            dataset_item_id,
-            dataset_run_name,
-        )
     else:
-        llm_response = f"Run LLM on {prompt} and {variants} on session {session_info}."
+        run_llm = run_litellm_llm(None)
 
-        if prompt.config.get("schemas"):
-            llm_response = """
-        ```json
-        {"some_schema_lor": "{llm_response}"}
-        ```
-        """
+    tags = [prompt.name, prompt.config["model"]]
+    if dataset_run_name:
+        tags.append(dataset_run_name)
 
+    llm_response = await wrap_langfuse_llm_run(
+        run_llm, langfuse_client, root_span, prompt, variants, session_info, tags
+    )
     return llm_response
 
 
@@ -174,7 +147,7 @@ def validate_schema_compatibility(
             return False, (
                 f"Model '{model}' does not support JSON schema structured output.\n\n"
                 f"Please either:\n"
-                f"• Switch to a compatible model (e.g., gpt-4, gemini-1.5-pro)\n"
+                f"• Switch to a compatible model (e.g., gpt-4, gemini-2.0-flash)\n"
                 f"• Remove the JSON schema from the Schema tab\n\n"
                 f"This prevents unnecessary API costs for unsupported requests."
             )

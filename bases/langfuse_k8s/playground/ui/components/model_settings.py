@@ -66,7 +66,7 @@ class ModelSettings:
         """
         # Model configuration state
         self.current_provider = "Google"
-        self.current_model = "gemini-1.5-flash-002"
+        self.current_model = "gemini-2.5-flash-preview-05-20"
         self.current_temperature = 1.0
         self.current_max_tokens = 2048
 

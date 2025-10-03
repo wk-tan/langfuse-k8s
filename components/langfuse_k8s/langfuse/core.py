@@ -31,7 +31,7 @@ def list_datasets(host, public_key, secret_key):
 
 def list_prompts(client, limit=100):
     # https://github.com/orgs/langfuse/discussions/4009
-    return [prompt.name for prompt in client.client.prompts.list(limit=limit).data]
+    return [prompt.name for prompt in client.api.prompts.list(limit=limit).data]
 
 
 def create_prompt(client, prompt_name, prompt_config, prompt: str | list, prompt_type):
@@ -115,17 +115,14 @@ def compile_prompt(prompt, variants):
     return formatted_prompt
 
 
-# @observe(as_type="generation") # Removed decorator
 async def wrap_langfuse_llm_run(
     run_llm,
     langfuse_client,
+    root_span,
     prompt,
     variants,
     session_info=None,
-    trace_id=None,
-    dataset_id=None,
-    dataset_item_id=None,
-    dataset_run_name=None,
+    tags=None,
 ) -> str:
     """
     Wraps an LLM call with Langfuse tracing, optionally using an existing trace.
@@ -149,59 +146,46 @@ async def wrap_langfuse_llm_run(
     if session_info is None:
         session_info = {}
 
-    # Build tags with prompt name, version, model, and optional dataset tags
-    tags = [prompt.name, prompt.version, prompt.config["model"]]
-    if dataset_id:
-        tags.append(dataset_id)
-    if dataset_item_id:
-        tags.append(dataset_item_id)
-    if dataset_run_name:
-        tags.append(dataset_run_name)
-
-    trace = langfuse_client.trace(
-        id=trace_id if trace_id else None,
-        name="playground-llm-run",  # Or derive a more specific name
-        user_id=session_info.get("user_email", "anonymous"),
-        session_id=session_info.get("session_id"),
-        tags=tags,
-        # input=variants,
-    )
-
     formatted_prompt = compile_prompt(prompt, variants)
-
-    output_text, usage_details, cost_details = await run_llm(
-        formatted_prompt, prompt.config
-    )
 
     input_variables = {
         "variable": {k: v for k, v in variants.items() if k in prompt.variables}
     }
 
-    if isinstance(prompt, TextPromptClient):
-        input_values = {"prompt": formatted_prompt, **input_variables}
-    else:
-        input_values = {"messages": formatted_prompt, **input_variables}
+    # if isinstance(prompt, TextPromptClient):
+    #     input_values = {"prompt": formatted_prompt, **input_variables}
+    # else:
+    #     input_values = {"messages": formatted_prompt, **input_variables}
 
-    generation = trace.generation(
+    root_span.update_trace(
+        name="playground-llm-run",
+        user_id=session_info.get("user_email", "anonymous"),
+        session_id=session_info.get("session_id"),
+        tags=tags,
+        input=input_variables,  # input_values,
+    )
+
+    with langfuse_client.start_as_current_observation(
+        as_type="generation",
         name=prompt.name,
         model=prompt.config.get("model", "unknown_model"),
         input=input_variables,
         model_parameters=prompt.config.get("parameters", {}),
-        prompt_name=prompt.name,
-        prompt_version=prompt.version,
-    )
+        prompt=prompt,
+    ) as generation:
+        output_text, usage_details, cost_details = await run_llm(
+            formatted_prompt, prompt.config
+        )
 
-    generation.end(
-        output=output_text,
-        usage_details=usage_details,
-        cost_details=cost_details,
-    )
-    trace.update(
-        input=input_values,
-        output=output_text,
-    )
+        generation.update(
+            output=output_text,
+            usage_details=usage_details,
+            cost_details=cost_details,
+        )
 
-    langfuse_client.flush()
+    root_span.update(output=output_text)
+    root_span.update_trace(output=output_text)
+
     return output_text
 
 
@@ -243,7 +227,7 @@ def get_traces(
         # If no tags specified, return empty list
         return []
 
-    traces = langfuse_client.fetch_traces(tags=tags)
+    traces = langfuse_client.api.trace.list(tags=tags)
     trace_ids = [t.id for t in traces.data]
     return trace_ids
 
@@ -272,7 +256,7 @@ def bulk_fetch_traces_by_run_names(
         try:
             # Fetch all traces for this specific run_name and dataset
             tags = [dataset_id, run_name]
-            traces = langfuse_client.fetch_traces(tags=tags)
+            traces = langfuse_client.api.trace.list(tags=tags)
             traces_by_run[run_name] = traces.data
             print(f"Fetched {len(traces.data)} traces for run '{run_name}'")
         except Exception as e:
@@ -332,55 +316,9 @@ def check_dataset_items_in_traces(
     return completion_status
 
 
-def traces_exist(
-    langfuse_client,
-    prompt_name=None,
-    dataset_id=None,
-    dataset_item_id=None,
-    prompt_version=None,
-    run_name=None,
-):
-    """
-    Check if traces exist without loading full trace data (memory optimized).
-
-    Args:
-        langfuse_client: Langfuse client instance
-        prompt_name: Optional prompt name tag to filter by
-        dataset_id: Optional dataset ID tag to filter by
-        dataset_item_id: Optional dataset item ID tag to filter by
-        prompt_version: Optional prompt version tag to filter by
-        run_name: Optional dataset run name tag to filter by
-
-    Returns:
-        Boolean indicating if any traces exist matching the specified tags
-    """
-    tags = []
-    if prompt_name:
-        tags.append(prompt_name)
-    if prompt_version:
-        tags.append(str(prompt_version))
-    if dataset_id:
-        tags.append(dataset_id)
-    if dataset_item_id:
-        tags.append(dataset_item_id)
-    if run_name:
-        tags.append(run_name)
-
-    if not tags:
-        return False
-
-    try:
-        # Use limit=1 to minimize memory usage - we only need to know if any exist
-        traces = langfuse_client.fetch_traces(tags=tags, limit=1)
-        return len(traces.data) > 0
-    except Exception:
-        # If fetch fails, assume traces don't exist
-        return False
-
-
 def get_trace_output(client, trace_id):
-    trace = client.fetch_trace(trace_id)
-    return trace.data.output
+    trace = client.api.trace.get(trace_id)
+    return trace.output
 
 
 def create_dataset(langfuse_client, name, description=None):
@@ -477,7 +415,7 @@ def get_dataset_runs(langfuse_client, dataset_name):
         Dataset runs object with .data attribute containing list of runs
     """
     try:
-        dataset_runs = langfuse_client.get_dataset_runs(dataset_name=dataset_name)
+        dataset_runs = langfuse_client.api.datasets.get_runs(dataset_name=dataset_name)
         return dataset_runs
     except Exception as e:
         print(f"Error getting dataset runs for '{dataset_name}': {e}")
@@ -488,9 +426,3 @@ def get_dataset_runs(langfuse_client, dataset_name):
                 self.data = []
 
         return EmptyRuns()
-
-
-# @observe()
-# def run_llm_wrapper(prompt, variants, session_info):
-#     llm_response = run_llm(prompt, variants, session_info)
-#     return llm_response

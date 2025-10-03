@@ -167,13 +167,18 @@ async def run_prompt(
 
         # Run LLM
         cached_content = cached_doc if cached_doc else None
-        output = await run_llm_wrapper(
-            langfuse_client,
-            prompt,
-            all_variables,
-            session_info=session_info,
-            cached_content=cached_content,
-        )
+        with langfuse_client.start_as_current_span(
+            name="playground-llm-run",
+        ) as root_span:
+            output = await run_llm_wrapper(
+                langfuse_client,
+                root_span,
+                prompt,
+                all_variables,
+                session_info=session_info,
+                cached_content=cached_content,
+            )
+        langfuse_client.flush()
 
         # Format output if schemas are defined
         schemas = prompt_config.get("schemas", {})

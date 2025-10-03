@@ -187,7 +187,6 @@ class DatasetService:
             if error or not prompt or not prompt_config:
                 raise ValueError(error)
 
-            # Prepare session info
             session_info = prepare_session_info(user_email, session_id)
 
             results = []
@@ -214,27 +213,21 @@ class DatasetService:
                 dataset_item = id_item_map[item_id]
                 variables = dataset_item.input.copy()
 
-                # Compile prompt with variables
-                formatted_prompt = compile_prompt(prompt, variables)
-
                 # Run with dataset item observation using the shared run_name
-                with dataset_item.observe(
+                with dataset_item.run(
                     run_name=run_name,
-                ) as trace_id:
+                ) as root_span:
                     try:
                         llm_output = await run_llm_wrapper(
                             langfuse_client,
+                            root_span,
                             prompt,
                             variables,
                             session_info=session_info,
-                            trace_id=trace_id,
                             cached_content=cached_content,
-                            dataset_id=self.current_dataset_name,
-                            dataset_item_id=item_id,
                             dataset_run_name=run_name,
                         )
 
-                        # Format output if schemas are defined
                         if schemas:
                             try:
                                 llm_output = reformat_to_pretty_markdown(llm_output)
@@ -247,6 +240,7 @@ class DatasetService:
                         traceback.print_exc()
 
                 # Format the prompt for display (handles both text and chat formats)
+                formatted_prompt = compile_prompt(prompt, variables)
                 display_input = format_prompt_for_display(formatted_prompt)
                 result_item = {"input": display_input, "output": llm_output}
                 results.append(result_item)
@@ -258,6 +252,8 @@ class DatasetService:
                     except Exception as callback_error:
                         print(f"Error in result callback: {callback_error}")
                         # Don't let callback errors stop the test execution
+
+            langfuse_client.flush()
 
             return results, None
 
