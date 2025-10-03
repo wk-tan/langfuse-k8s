@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.10.0 (2025-10-03)
+
+### Features
+
+- Bump langfuse cluster to v3.114.0 ([#52](https://github.com/Pulsifi/de-langfuse-k8s/pull/52),
+  [`33d8af9`](https://github.com/Pulsifi/de-langfuse-k8s/commit/33d8af91a60890b5fba73499e4daf95b179d42c2))
+
+DA-789
+
+
 ## v1.9.0 (2025-10-03)
 
 ### Features
