@@ -1,6 +1,16 @@
 # CHANGELOG
 
 
+## v1.10.1 (2025-10-06)
+
+### Bug Fixes
+
+- Disable auto migrate ([#53](https://github.com/Pulsifi/de-langfuse-k8s/pull/53),
+  [`9bb442d`](https://github.com/Pulsifi/de-langfuse-k8s/commit/9bb442d5527904065f996391ef7894612aa9fd9b))
+
+DA-800
+
+
 ## v1.10.0 (2025-10-03)
 
 ### Features
