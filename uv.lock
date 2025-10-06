@@ -320,7 +320,7 @@ wheels = [
 
 [[package]]
 name = "de-langfuse-k8s"
-version = "1.9.0"
+version = "1.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
@@ -1087,7 +1087,7 @@ wheels = [
 
 [[package]]
 name = "langfuse-cluster"
-version = "1.9.0"
+version = "1.10.0"
 source = { virtual = "projects/langfuse-cluster" }
 
 [package.dev-dependencies]
@@ -1110,7 +1110,7 @@ release = [
 
 [[package]]
 name = "langfuse-infra"
-version = "1.9.0"
+version = "1.10.0"
 source = { virtual = "projects/langfuse-infra" }
 
 [package.dev-dependencies]
@@ -1501,7 +1501,7 @@ wheels = [
 
 [[package]]
 name = "prompt-playground"
-version = "1.9.0"
+version = "1.10.0"
 source = { editable = "projects/playground" }
 dependencies = [
     { name = "authlib" },
