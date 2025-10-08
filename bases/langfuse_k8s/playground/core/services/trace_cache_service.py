@@ -138,11 +138,14 @@ class TraceCacheService:
             for run_name, traces in traces_by_run.items():
                 serializable_traces[run_name] = []
                 for trace in traces:
-                    # Store trace info including output for cross-join generation
+                    # Store trace info including output and metadata for cross-join generation
                     trace_data = {
                         "id": getattr(trace, "id", ""),
                         "tags": getattr(trace, "tags", []),
                         "output": getattr(trace, "output", None),  # Cache output too!
+                        "metadata": getattr(
+                            trace, "metadata", {}
+                        ),  # Cache metadata including dataset_item_id!
                     }
                     serializable_traces[run_name].append(trace_data)
 

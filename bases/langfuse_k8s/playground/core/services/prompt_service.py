@@ -7,10 +7,6 @@ import traceback
 from typing import Any, Dict, List, Optional, Tuple
 
 from langfuse.model import TextPromptClient
-from langfuse_k8s.langfuse.core import (
-    get_traces,
-    list_prompts,
-)
 from langfuse_k8s.playground.core.services.project_service import (
     get_langfuse_client_for_project,
 )
@@ -19,7 +15,6 @@ from langfuse_k8s.playground.core.services.shared_prompt_utils import (
     prepare_session_info,
 )
 from langfuse_k8s.playground.core.utils.common import (
-    format_upstream_prompt_var_name,
     reformat_to_pretty_markdown,
     run_llm_wrapper,
 )
@@ -56,33 +51,11 @@ def load_prompt_content(project_name: str, prompt_name: str) -> Dict[str, Any]:
         # Extract variables from prompt content
         variables = prompt.variables
 
-        # Get available prompts for upstream selection
-        available_prompts = list_prompts(langfuse_client)
-        upstream_prompt_choices = [p for p in available_prompts if p != prompt_name]
-
-        # Process upstream prompts
-        upstream_prompts = []
-        if prompt_config.get("upstream_prompts"):
-            for upstream_config in prompt_config["upstream_prompts"]:
-                traces = get_traces(langfuse_client, upstream_config["prompt_name"])
-                upstream_prompts.append(
-                    {
-                        "prompt_name": upstream_config["prompt_name"],
-                        "trace_id": upstream_config.get("trace_id"),
-                        "available_traces": traces,
-                        "variable_name": format_upstream_prompt_var_name(
-                            upstream_config["prompt_name"]
-                        ),
-                    }
-                )
-
         result = {
             "prompt_data": prompt_data,
             "prompt_config": prompt_config,
             "prompt_type": "text" if isinstance(prompt, TextPromptClient) else "chat",
             "variables": variables,
-            "upstream_prompts": upstream_prompts,
-            "upstream_prompt_choices": upstream_prompt_choices,
             "schemas": prompt_config.get("schemas", {}),
         }
 
@@ -91,22 +64,6 @@ def load_prompt_content(project_name: str, prompt_name: str) -> Dict[str, Any]:
     except Exception as e:
         traceback.print_exc()
         return {"error": f"Error loading prompt '{prompt_name}': {str(e)}"}
-
-
-def get_upstream_traces(project_name: str, prompt_name: str) -> List[str]:
-    """Get available trace IDs for an upstream prompt."""
-    if not project_name or not prompt_name:
-        return []
-
-    try:
-        langfuse_client = get_langfuse_client_for_project(project_name)
-        if not langfuse_client:
-            return []
-
-        return get_traces(langfuse_client, prompt_name)
-    except Exception as e:
-        print(f"Error getting traces for {prompt_name}: {e}")
-        return []
 
 
 async def run_prompt(

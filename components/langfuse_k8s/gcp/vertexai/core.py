@@ -7,63 +7,81 @@ client = genai.Client(vertexai=True, location="us-central1")
 # Create and maintain async client for async operations
 async_client = genai.Client(vertexai=True, location="us-central1").aio
 
-
+# Model pricing for models with tiered pricing that Langfuse cannot handle
 MODEL_PRICING = {
-    "gemini-2.5-flash-preview-05-20": {
-        "flat": {
-            "input": 0.15 / 1_000_000,  # text/image/video
-            # "input_audio": 1.00 / 1_000_000,  # audio
-            "output": 0.60 / 1_000_000,  # non-thinking
-            # "output_thinking": 3.50 / 1_000_000,  # thinking tokens
-        },
-    },
-    "gemini-2.5-pro-preview-05-06": {
+    "gemini-2.5-pro": {
         "low": {"input": 1.25 / 1_000_000, "output": 10.00 / 1_000_000},
         "high": {"input": 2.50 / 1_000_000, "output": 15.00 / 1_000_000},
         "threshold": 200_000,
     },
-    "gemini-2.0-flash-001": {
-        "flat": {
-            "input": 0.10 / 1_000_000,  # text/image/video
-            # "input_audio": 0.70 / 1_000_000,  # audio
-            "output": 0.40 / 1_000_000,
-        },
-    },
-    "gemini-2.0-flash-lite": {
-        "flat": {"input": 0.075 / 1_000_000, "output": 0.30 / 1_000_000},
-    },
 }
 
 
-def calculate_vertexai_response_cost(response, model):
-    pricing = MODEL_PRICING.get(model, {})
+def extract_usage_details(response) -> dict:
+    """
+    Extract usage details from VertexAI response for Langfuse tracking.
 
+    Langfuse doesn't automatically track usage for Gemini models, so we need to
+    explicitly provide token counts.
+
+    Args:
+        response: VertexAI GenerateContent response
+
+    Returns:
+        Dictionary with usage details (input, output, total tokens)
+    """
     usage_details = {}
-    cost_details = {}
+
     if response.usage_metadata:
         input_token = int(response.usage_metadata.prompt_token_count)
         output_token = int(response.usage_metadata.candidates_token_count)
         total_token = int(response.usage_metadata.total_token_count)
 
+        usage_details = {
+            "input": input_token,
+            "output": output_token,
+            "total": total_token,
+        }
+
+    return usage_details
+
+
+def calculate_cost_details(response, model: str) -> dict:
+    """
+    Calculate cost details for models with tiered pricing.
+
+    Only calculates cost for models in MODEL_PRICING (models with tiered pricing
+    that Langfuse cannot handle automatically).
+
+    Args:
+        response: VertexAI GenerateContent response
+        model: Model name
+
+    Returns:
+        Dictionary with cost details (input, output costs) or empty dict
+    """
+    cost_details = {}
+
+    # Only calculate for models with tiered pricing
+    if model not in MODEL_PRICING:
+        return cost_details
+
+    pricing = MODEL_PRICING[model]
+
+    if response.usage_metadata:
+        input_token = int(response.usage_metadata.prompt_token_count)
+        output_token = int(response.usage_metadata.candidates_token_count)
+        total_token = int(response.usage_metadata.total_token_count)
+
+        # Calculate based on tier
         if "threshold" in pricing:
             tier = "low" if total_token <= pricing["threshold"] else "high"
             input_cost = input_token * pricing[tier]["input"]
             output_cost = output_token * pricing[tier]["output"]
-        elif "flat" in pricing:
-            input_cost = input_token * pricing["flat"]["input"]
-            output_cost = output_token * pricing["flat"]["output"]
-        else:
-            input_cost = 0
-            output_cost = 0
 
-        usage_details = dict(
-            input=input_token,
-            output=output_token,
-            total=total_token,
-        )
-        cost_details = dict(input=input_cost, output=output_cost)
+            cost_details = {"input": input_cost, "output": output_cost}
 
-    return usage_details, cost_details
+    return cost_details
 
 
 def run_vertexai_llm(cache_name: str | None):
@@ -131,11 +149,19 @@ def run_vertexai_llm(cache_name: str | None):
                 config=types.GenerateContentConfig(**config_params),
             )
 
-            usage_details, cost_details = calculate_vertexai_response_cost(
-                response, prompt_config["model"]
-            )
+            # Extract usage details for Langfuse (Gemini models need explicit usage tracking)
+            usage_details = extract_usage_details(response)
 
-            return response.text, usage_details, cost_details
+            # Calculate cost for models with tiered pricing (Langfuse can't handle these)
+            cost_details = calculate_cost_details(response, prompt_config["model"])
+
+            result = {"result": response.text, "usage_details": usage_details}
+
+            # Only include cost_details if calculated (i.e., for tiered pricing models)
+            if cost_details:
+                result["cost_details"] = cost_details
+
+            return result
 
         except Exception as e:
             print(f"Error in VertexAI async generation: {e}")

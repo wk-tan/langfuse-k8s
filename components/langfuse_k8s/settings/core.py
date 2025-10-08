@@ -24,6 +24,14 @@ class APIKeys(BaseSettings):
 
 class PromptPlaygroundSettings(Settings):  # to change to Settings
     MAX_DATASET_ITEM_CHAR: int = 500
+    GOOGLE_MODELS: list[str] = [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash-001",
+        "gemini-2.0-flash-lite",  # TODO: add price in langfuse app
+    ]
+
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str
     SECRET_KEY: str
@@ -58,11 +66,11 @@ class CAGSettings(Settings):
     SECRET_KEY: str
 
     MAX_CACHE_ROWS: int = 20
-    GEMINI_MODEL: str = "gemini-2.5-pro-preview-05-06"
+    GEMINI_MODEL: str = "gemini-2.5-pro"
     BUCKET_NAME: str = "data_grounding_test"
     MODELS: list[str] = [
-        "gemini-2.5-pro-preview-05-06",
-        "gemini-2.5-flash-preview-05-20",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash",
         "gemini-2.0-flash-001",
         "gemini-2.0-flash-lite",
     ]

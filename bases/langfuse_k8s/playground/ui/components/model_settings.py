@@ -5,11 +5,12 @@ Handles model provider, model selection, temperature, and max tokens configurati
 
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from langfuse_k8s.gcp.vertexai.core import MODEL_PRICING
 from langfuse_k8s.litellm.core import supports_caching
 from langfuse_k8s.openai.core import get_openai_models
+from langfuse_k8s.settings.core import PromptPlaygroundSettings
 from nicegui import ui
 
+settings = PromptPlaygroundSettings()  # pyright: ignore
 # Cache for model choices to avoid repeated API calls
 _OPENAI_MODELS_CACHE: List[Tuple[str, str]] = []
 _CACHE_LOADED = False
@@ -18,7 +19,7 @@ _CACHE_LOADED = False
 # Generate model choices separated by provider
 def get_google_model_choices() -> List[Tuple[str, str]]:
     """Get Google VertexAI model choices."""
-    return [(i.replace("-", " ").title(), i) for i in MODEL_PRICING.keys()]
+    return [(i.replace("-", " ").title(), i) for i in settings.GOOGLE_MODELS]
 
 
 def get_openai_model_choices() -> List[Tuple[str, str]]:
@@ -66,7 +67,7 @@ class ModelSettings:
         """
         # Model configuration state
         self.current_provider = "Google"
-        self.current_model = "gemini-2.5-flash-preview-05-20"
+        self.current_model = "gemini-2.5-flash"
         self.current_temperature = 1.0
         self.current_max_tokens = 2048
 

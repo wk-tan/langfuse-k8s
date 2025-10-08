@@ -32,21 +32,43 @@ class DatasetValidationHandler:
             )
             return
 
-        # Get dataset size for progress calculation
-        try:
-            dataset_info = dataset_generator_service.get_dataset_info(
-                self.wizard.selected_project, self.wizard.selected_dataset
+        # Disable validation button to prevent spam clicks
+        if self.wizard.validation_button:
+            self.wizard.validation_button.props("disable")
+
+        # Clear existing validation results to avoid confusion
+        if self.wizard.validation_container:
+            self.wizard.validation_container.clear()
+            with self.wizard.validation_container:
+                ui.markdown("🔄 Running validation...").classes("text-blue-600")
+
+        # Clear validation results
+        self.wizard.validation_results = {}
+
+        # Get dataset size for notification message
+        dataset_info = dataset_generator_service.get_dataset_info(
+            self.wizard.selected_project, self.wizard.selected_dataset
+        )
+        item_count = dataset_info.get("item_count", 0)
+
+        # Show notification immediately and store reference to dismiss it later
+        if item_count > 500:
+            self.wizard._validation_notification = ui.notification(
+                f"Validating large dataset ({item_count} items)... This may take a few minutes.",
+                type="ongoing",
+                timeout=None,
             )
-            item_count = dataset_info.get("item_count", 0)
+        else:
+            self.wizard._validation_notification = ui.notification(
+                "Running validation check...", type="ongoing", timeout=None
+            )
 
-            if item_count > 500:
-                ui.notify(
-                    f"Validating large dataset ({item_count} items)... This may take a few minutes.",
-                    timeout=60,
-                )
-            else:
-                ui.notify("Running validation check...", timeout=30)
+        # Use async execution to prevent blocking the UI
+        ui.timer(0.1, lambda: self._execute_validation_async(), once=True)
 
+    def _execute_validation_async(self):
+        """Execute validation without blocking the UI (using timer delay)."""
+        try:
             self.wizard.validation_results = (
                 dataset_generator_service.validate_prompt_completeness(
                     self.wizard.selected_project,
@@ -57,6 +79,14 @@ class DatasetValidationHandler:
                 )
             )
 
+            # Dismiss the running notification
+            if self.wizard._validation_notification:
+                self.wizard._validation_notification.dismiss()
+
+            # Re-enable validation button
+            if self.wizard.validation_button:
+                self.wizard.validation_button.props("disable=false")
+
             if "error" in self.wizard.validation_results:
                 ui.notify(
                     f"Validation error: {self.wizard.validation_results['error']}",
@@ -66,6 +96,14 @@ class DatasetValidationHandler:
                 ui.notify("Validation completed!", type="positive")
 
         except Exception as e:
+            # Dismiss the running notification on error
+            if self.wizard._validation_notification:
+                self.wizard._validation_notification.dismiss()
+
+            # Re-enable validation button
+            if self.wizard.validation_button:
+                self.wizard.validation_button.props("disable=false")
+
             ui.notify(f"Validation failed: {str(e)}", type="negative")
             self.wizard.validation_results = {"error": str(e)}
 

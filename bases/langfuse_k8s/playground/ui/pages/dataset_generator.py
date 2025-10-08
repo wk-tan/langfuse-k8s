@@ -100,8 +100,14 @@ class DatasetGeneratorWizard:
         self.prompt_selection_container: Optional[ui.column] = None
         self.dataset_info_container: Optional[ui.column] = None
         self.validation_container: Optional[ui.column] = None
+        self.validation_button: Optional[ui.button] = (
+            None  # Add validation button reference
+        )
         self.dataset_select: Optional[ui.select] = None  # Add dataset select reference
         self.mapping_inputs: Dict[str, ui.input] = {}
+        self._validation_notification: Optional[ui.notification] = (
+            None  # Add validation notification reference
+        )
 
         # Initialize service handlers
         self.prompt_handler = DatasetPromptHandler(self)

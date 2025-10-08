@@ -1,7 +1,6 @@
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 from litellm import acompletion
-from litellm.cost_calculator import completion_cost
 from litellm.litellm_core_utils.get_supported_openai_params import (
     get_supported_openai_params,
 )
@@ -11,8 +10,7 @@ from litellm.utils import supports_response_schema
 # litellm.enable_json_schema_validation = True
 # litellm.set_verbose = True  # Enable verbose logging for debugging
 
-# Note: Model pricing is now handled by LiteLLM's built-in completion_cost() function
-# which uses community-maintained pricing data that's always up-to-date
+# Note: Cost calculation is now handled by Langfuse's built-in pricing calculator
 
 
 def check_model_supports_json_schema(model: str) -> bool:
@@ -61,55 +59,6 @@ def format_openai_json_schema(json_schema: Dict[str, Any]) -> Dict[str, Any]:
             "strict": True,
         },
     }
-
-
-def calculate_litellm_response_cost(
-    response,
-) -> Tuple[Dict[str, int], Dict[str, float]]:
-    """
-    Calculate usage and cost details from LiteLLM response using LiteLLM's built-in cost calculation.
-
-    Args:
-        response: LiteLLM completion response
-
-    Returns:
-        Tuple of (usage_details, cost_details)
-    """
-    usage_details = {}
-    cost_details = {}
-
-    if hasattr(response, "usage") and response.usage:
-        # Extract usage details from response
-        input_tokens = getattr(response.usage, "prompt_tokens", 0)
-        output_tokens = getattr(response.usage, "completion_tokens", 0)
-        total_tokens = getattr(
-            response.usage, "total_tokens", input_tokens + output_tokens
-        )
-
-        usage_details = {
-            "input": input_tokens,
-            "output": output_tokens,
-            "total": total_tokens,
-        }
-
-        # Use LiteLLM's built-in cost calculation
-        try:
-            total_cost = completion_cost(completion_response=response)
-
-            # For compatibility, we'll provide total cost as both input and output
-            # since LiteLLM gives us total cost, not breakdown
-            cost_details = {
-                "input": 0.0,  # LiteLLM doesn't provide breakdown
-                "output": float(total_cost),  # Put total cost in output
-                "total": float(total_cost),  # Also provide total for clarity
-            }
-
-            print(f"LiteLLM cost: ${float(total_cost):.10f}")
-        except Exception as e:
-            print(f"Error calculating cost with LiteLLM: {e}")
-            cost_details = {"input": 0.0, "output": 0.0, "total": 0.0}
-
-    return usage_details, cost_details
 
 
 def convert_to_litellm_messages(formatted_prompt) -> List[Dict[str, str]]:
@@ -181,9 +130,6 @@ def run_litellm_llm(cache_name: str | None = None):
         print(f"LiteLLM config: {litellm_config}")
         # print(response)
 
-        # Calculate usage and cost using LiteLLM's built-in cost calculation
-        usage_details, cost_details = calculate_litellm_response_cost(response)
-
         # Extract response text
         response_text = response.choices[0].message.content  # pyright: ignore
 
@@ -234,7 +180,7 @@ def run_litellm_llm(cache_name: str | None = None):
             # Raise as an error to force user attention
             raise ValueError(error_msg)
 
-        return response_text, usage_details, cost_details
+        return {"result": response_text}
 
     return async_wrapper
 

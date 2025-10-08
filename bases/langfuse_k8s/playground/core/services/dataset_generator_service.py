@@ -132,7 +132,7 @@ class DatasetGeneratorService:
                 )
 
                 traces_by_run = bulk_fetch_traces_by_run_names(
-                    langfuse_client, dataset_name, run_names
+                    langfuse_client, run_names
                 )
 
                 # Cache the results for future use
@@ -272,7 +272,7 @@ class DatasetGeneratorService:
                     f"⚠️ Cache miss during cross-join - bulk fetching {len(run_names)} runs..."
                 )
                 traces_by_run = bulk_fetch_traces_by_run_names(
-                    langfuse_client, dataset_name, run_names
+                    langfuse_client, run_names
                 )
                 # Cache for future use
                 trace_cache_service.cache_traces(
@@ -316,16 +316,22 @@ class DatasetGeneratorService:
                     for trace in cached_traces:
                         # Handle both live trace objects and cached serialized data
                         if isinstance(trace, dict):
-                            # Cached/serialized trace data
-                            trace_tags = trace.get("tags", [])
+                            # Cached/serialized trace data - check metadata
+                            trace_metadata = trace.get("metadata", {})
+                            trace_item_id = trace_metadata.get("dataset_item_id")
                             trace_id = trace.get("id", "")
                         else:
-                            # Live trace object
-                            trace_tags = getattr(trace, "tags", [])
+                            # Live trace object - check metadata
+                            trace_metadata = getattr(trace, "metadata", {})
+                            trace_item_id = (
+                                trace_metadata.get("dataset_item_id")
+                                if trace_metadata
+                                else None
+                            )
                             trace_id = getattr(trace, "id", "")
 
                         # Check if this trace is for the current dataset item
-                        if item_id in trace_tags:
+                        if trace_item_id == item_id:
                             matching_traces.append((trace_id, trace))
 
                     # Collect outputs for matching traces (NO MORE API CALLS!)

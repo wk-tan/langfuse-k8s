@@ -144,7 +144,7 @@ class ValidationStep(BaseStep):
 
                 # Validation status
                 with ui.column().classes("w-full gap-3"):
-                    ui.button(
+                    self.wizard.validation_button = ui.button(
                         "🔄 Run Validation Check", on_click=self.wizard.run_validation
                     ).classes(
                         "w-full bg-blue-500 hover:bg-blue-600 text-white py-3 rounded"

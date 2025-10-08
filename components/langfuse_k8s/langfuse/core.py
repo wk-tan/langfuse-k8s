@@ -128,20 +128,27 @@ async def wrap_langfuse_llm_run(
     Wraps an LLM call with Langfuse tracing, optionally using an existing trace.
 
     Args:
-        run_llm: The function that executes the LLM call and returns (output, usage, cost).
+        run_llm: The function that executes the LLM call.
+                 Returns a dict with:
+                 - {"result": text} (OpenAI via LiteLLM) - Langfuse auto-tracks usage/cost
+                 - {"result": text, "usage_details": {...}} (Gemini via VertexAI) - needs explicit usage tracking
+                 - {"result": text, "usage_details": {...}, "cost_details": {...}} (Gemini 2.5 Pro) - tiered pricing model
         langfuse_client: The Langfuse client instance for the target project.
         prompt: The prompt object/dict containing name, version, config.
         variants: Input variables used to compile the prompt.
         session_info: Optional dictionary with user/session identifiers.
-        trace_id: An optional trace ID. If provided, generation will be attached to this trace.
-        dataset_id: Optional dataset ID to include in tags.
-        dataset_item_id: Optional dataset item ID to include in tags.
+        tags: Optional list of tags to attach to the trace.
 
     Returns:
         The output text from the LLM.
 
     Raises:
         Exception: Re-raises any exception caught during the LLM execution after logging it.
+
+    Note:
+        For Gemini models, usage_details are explicitly provided since Langfuse doesn't
+        auto-track Gemini usage. For OpenAI models, Langfuse automatically tracks both
+        usage and calculates costs using its built-in pricing calculator.
     """
     if session_info is None:
         session_info = {}
@@ -173,15 +180,23 @@ async def wrap_langfuse_llm_run(
         model_parameters=prompt.config.get("parameters", {}),
         prompt=prompt,
     ) as generation:
-        output_text, usage_details, cost_details = await run_llm(
-            formatted_prompt, prompt.config
-        )
+        llm_result = await run_llm(formatted_prompt, prompt.config)
 
-        generation.update(
-            output=output_text,
-            usage_details=usage_details,
-            cost_details=cost_details,
-        )
+        # Extract output text from result dict
+        output_text = llm_result["result"]
+
+        # Build update params
+        update_params = {"output": output_text}
+
+        # Add usage_details if provided (Gemini models need explicit usage tracking)
+        if "usage_details" in llm_result:
+            update_params["usage_details"] = llm_result["usage_details"]
+
+        # Add cost_details if provided (models with tiered pricing that Langfuse can't handle)
+        if "cost_details" in llm_result:
+            update_params["cost_details"] = llm_result["cost_details"]
+
+        generation.update(**update_params)
 
     root_span.update(output=output_text)
     root_span.update_trace(output=output_text)
@@ -189,58 +204,14 @@ async def wrap_langfuse_llm_run(
     return output_text
 
 
-def get_traces(
-    langfuse_client,
-    prompt_name=None,
-    dataset_id=None,
-    dataset_item_id=None,
-    prompt_version=None,
-    run_name=None,
-):
-    """
-    Get traces from Langfuse filtered by tags.
-
-    Args:
-        langfuse_client: Langfuse client instance
-        prompt_name: Optional prompt name tag to filter by
-        dataset_id: Optional dataset ID tag to filter by
-        dataset_item_id: Optional dataset item ID tag to filter by
-        prompt_version: Optional prompt version tag to filter by
-        run_name: Optional dataset run name tag to filter by
-
-    Returns:
-        List of trace IDs matching the specified tags
-    """
-    tags = []
-    if prompt_name:
-        tags.append(prompt_name)
-    if prompt_version:
-        tags.append(str(prompt_version))
-    if dataset_id:
-        tags.append(dataset_id)
-    if dataset_item_id:
-        tags.append(dataset_item_id)
-    if run_name:
-        tags.append(run_name)
-
-    if not tags:
-        # If no tags specified, return empty list
-        return []
-
-    traces = langfuse_client.api.trace.list(tags=tags)
-    trace_ids = [t.id for t in traces.data]
-    return trace_ids
-
-
 def bulk_fetch_traces_by_run_names(
-    langfuse_client, dataset_id: str, run_names: List[str]
+    langfuse_client, run_names: List[str]
 ) -> Dict[str, List]:
     """
     Bulk fetch all traces for multiple run_names to reduce API calls.
 
     Args:
         langfuse_client: Langfuse client instance
-        dataset_id: Dataset ID to filter traces
         run_names: List of run names to fetch traces for
 
     Returns:
@@ -255,8 +226,7 @@ def bulk_fetch_traces_by_run_names(
     for run_name in run_names:
         try:
             # Fetch all traces for this specific run_name and dataset
-            tags = [dataset_id, run_name]
-            traces = langfuse_client.api.trace.list(tags=tags)
+            traces = langfuse_client.api.trace.list(tags=[run_name])
             traces_by_run[run_name] = traces.data
             print(f"Fetched {len(traces.data)} traces for run '{run_name}'")
         except Exception as e:
@@ -294,16 +264,16 @@ def check_dataset_items_in_traces(
         for trace in traces:
             # Handle both live trace objects and cached serialized data
             if isinstance(trace, dict):
-                # Cached/serialized trace data
-                tags = trace.get("tags", [])
+                # Cached/serialized trace data - check metadata
+                metadata = trace.get("metadata", {})
+                item_id = metadata.get("dataset_item_id")
             else:
-                # Live trace object
-                tags = getattr(trace, "tags", [])
+                # Live trace object - check metadata
+                metadata = getattr(trace, "metadata", {})
+                item_id = metadata.get("dataset_item_id") if metadata else None
 
-            if tags:
-                for tag in tags:
-                    if tag in dataset_item_ids_set:
-                        traced_item_ids.add(tag)
+            if item_id and item_id in dataset_item_ids_set:
+                traced_item_ids.add(item_id)
 
         # Mark completion status for each item
         for item_id in dataset_item_ids:
