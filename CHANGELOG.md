@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.10.2 (2025-10-08)
+
+### Bug Fixes
+
+- Playground dataset trace validation logic
+  ([#54](https://github.com/Pulsifi/de-langfuse-k8s/pull/54),
+  [`612d4af`](https://github.com/Pulsifi/de-langfuse-k8s/commit/612d4afe3a74899d952a909bec9d68f90b22fd41))
+
+DA-802
+
+
 ## v1.10.1 (2025-10-06)
 
 ### Bug Fixes
