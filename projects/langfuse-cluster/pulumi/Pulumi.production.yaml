@@ -140,8 +140,8 @@ config:
               auth:
                 existingSecret: langfuse-secrets
                 existingSecretKey: langfuse_clickhouse_password
-              migration:
-                autoMigrate: false
+                # persistence:  # Commented as a reference to the size in GKE currently
+                #   size: 64Gi
             s3:
               deploy: false
               eventUpload:
