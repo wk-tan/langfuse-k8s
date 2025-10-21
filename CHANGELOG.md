@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.11.0 (2025-10-21)
+
+### Features
+
+- Reenable auto-migrate in production Langfuse webapp
+  ([#55](https://github.com/Pulsifi/de-langfuse-k8s/pull/55),
+  [`f100bec`](https://github.com/Pulsifi/de-langfuse-k8s/commit/f100bec750cc3756ddf8aaea2853d5fb19468a8d))
+
+DA-803
+
+
 ## v1.10.2 (2025-10-08)
 
 ### Bug Fixes
