@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.12.0 (2025-10-23)
+
+### Features
+
+- Add pagination for fetching traces from langfuse in Playground
+  ([#56](https://github.com/Pulsifi/de-langfuse-k8s/pull/56),
+  [`3357c31`](https://github.com/Pulsifi/de-langfuse-k8s/commit/3357c31eaec76fbce35b6a4bf0f4b5d4e68fe61f))
+
+DA-813
+
+
 ## v1.11.0 (2025-10-21)
 
 ### Features

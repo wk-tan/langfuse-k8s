@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langfuse-cluster"
-version = "1.11.0"
+version = "1.12.0"
 description = "Self-host Langfuse on GCP, primarily on Google Kubernetes Engine."
 authors = [{ name = "Data Engineer", email = "data_eng@pulsifi.me" }]
 requires-python = ">=3.11,<3.12"
