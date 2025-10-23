@@ -1,6 +1,17 @@
 # CHANGELOG
 
 
+## v1.13.0 (2025-10-23)
+
+### Features
+
+- Optimize traces join in Playground dataset generator
+  ([#57](https://github.com/Pulsifi/de-langfuse-k8s/pull/57),
+  [`29630d8`](https://github.com/Pulsifi/de-langfuse-k8s/commit/29630d84f6f1ebe27f7488ad7312c072380029b3))
+
+DA-815
+
+
 ## v1.12.0 (2025-10-23)
 
 ### Features
