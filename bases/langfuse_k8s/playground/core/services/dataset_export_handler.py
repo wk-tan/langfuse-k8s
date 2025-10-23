@@ -40,6 +40,8 @@ class DatasetExportHandler:
                 self.wizard.selected_prompt_versions,
                 self.wizard.selected_original_variables,  # Include selected original variables
                 self.wizard.selected_dataset_runs,  # Include selected dataset runs
+                self.wizard.group_variables_enabled,  # Pass grouping flag
+                self.wizard.group_variable_name,  # Pass group name
             )
 
             if "error" in collected_result:
@@ -102,6 +104,7 @@ class DatasetExportHandler:
 
     def generate_and_save_dataset(self):
         """Generate and save dataset to Langfuse with error handling."""
+        # Quick validation before disabling button
         if not self.wizard.new_dataset_name.strip():
             ui.notify("Please enter a dataset name", type="warning")
             return
@@ -122,13 +125,31 @@ class DatasetExportHandler:
             self.show_dataset_exists_dialog()
             return
 
-        # Show progress
-        ui.notify("Saving dataset to Langfuse...", timeout=30)
+        # Disable button immediately
+        if self.wizard.generate_button:
+            self.wizard.generate_button.props("disable")
 
+        # Show ongoing notification
+        self.wizard._dataset_generation_notification = ui.notification(
+            "Saving dataset to Langfuse... Please wait.",
+            type="ongoing",
+            timeout=None,
+        )
+
+        # Use timer to trigger execution without blocking UI
+        ui.timer(0.1, lambda: self._execute_generation_async(), once=True)
+
+    def _execute_generation_async(self):
+        """Execute the actual dataset generation (deferred to allow UI update)."""
         try:
             # Ensure we have a valid project
             if not self.wizard.selected_project:
                 ui.notify("No project selected", type="warning")
+                if self.wizard._dataset_generation_notification:
+                    self.wizard._dataset_generation_notification.dismiss()
+                # Re-enable button
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
                 return
 
             # Prepare final dataset data by merging generated data with selected original variables
@@ -142,19 +163,35 @@ class DatasetExportHandler:
                 final_dataset_data,
             )
 
+            # Dismiss ongoing notification
+            if self.wizard._dataset_generation_notification:
+                self.wizard._dataset_generation_notification.dismiss()
+
             if result.get("success"):
                 ui.notify(
                     f"✅ Dataset '{self.wizard.new_dataset_name}' saved successfully!",
                     type="positive",
                 )
+                # Re-enable button after successful completion
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
                 # Clear wizard state after successful completion
                 self.wizard.clear_wizard_state()
             else:
                 error_msg = result.get("error", "Unknown error")
                 ui.notify(f"❌ Failed to save dataset: {error_msg}", type="negative")
+                # Re-enable button on error
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
 
         except Exception as e:
+            # Dismiss ongoing notification on error
+            if self.wizard._dataset_generation_notification:
+                self.wizard._dataset_generation_notification.dismiss()
             ui.notify(f"❌ Error saving dataset: {str(e)}", type="negative")
+            # Re-enable button on error
+            if self.wizard.generate_button:
+                self.wizard.generate_button.props("disable=false")
 
     def show_dataset_exists_dialog(self):
         """Show dialog for handling existing dataset name."""
@@ -188,12 +225,32 @@ class DatasetExportHandler:
     def proceed_with_replacement(self, dialog):
         """Proceed with replacing the existing dataset."""
         dialog.close()
-        ui.notify("Replacing existing dataset...", timeout=30)
 
+        # Disable button
+        if self.wizard.generate_button:
+            self.wizard.generate_button.props("disable")
+
+        # Show ongoing notification
+        self.wizard._dataset_generation_notification = ui.notification(
+            "Replacing existing dataset... Please wait.",
+            type="ongoing",
+            timeout=None,
+        )
+
+        # Use timer to trigger execution without blocking UI
+        ui.timer(0.1, lambda: self._execute_replacement_async(), once=True)
+
+    def _execute_replacement_async(self):
+        """Execute the actual dataset replacement (deferred to allow UI update)."""
         try:
             # Ensure we have a valid project
             if not self.wizard.selected_project:
                 ui.notify("No project selected", type="warning")
+                if self.wizard._dataset_generation_notification:
+                    self.wizard._dataset_generation_notification.dismiss()
+                # Re-enable button
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
                 return
 
             # Prepare final dataset data by merging generated data with selected original variables
@@ -207,19 +264,35 @@ class DatasetExportHandler:
                 final_dataset_data,
             )
 
+            # Dismiss ongoing notification
+            if self.wizard._dataset_generation_notification:
+                self.wizard._dataset_generation_notification.dismiss()
+
             if result.get("success"):
                 ui.notify(
                     f"✅ Dataset '{self.wizard.new_dataset_name}' replaced successfully!",
                     type="positive",
                 )
+                # Re-enable button after successful completion
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
                 # Clear wizard state after successful completion
                 self.wizard.clear_wizard_state()
             else:
                 error_msg = result.get("error", "Unknown error")
                 ui.notify(f"❌ Failed to replace dataset: {error_msg}", type="negative")
+                # Re-enable button on error
+                if self.wizard.generate_button:
+                    self.wizard.generate_button.props("disable=false")
 
         except Exception as e:
+            # Dismiss ongoing notification on error
+            if self.wizard._dataset_generation_notification:
+                self.wizard._dataset_generation_notification.dismiss()
             ui.notify(f"❌ Error replacing dataset: {str(e)}", type="negative")
+            # Re-enable button on error
+            if self.wizard.generate_button:
+                self.wizard.generate_button.props("disable=false")
 
     def choose_different_name(self, dialog):
         """Let user choose a different name."""

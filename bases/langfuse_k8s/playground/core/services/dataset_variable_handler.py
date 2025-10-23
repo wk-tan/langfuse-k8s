@@ -27,6 +27,27 @@ class DatasetVariableHandler:
         errors = []
         formatted_mappings = {}
 
+        # Validate group name if grouping is enabled
+        if self.wizard.group_variables_enabled:
+            if self.wizard.group_name_input:
+                group_raw_value = self.wizard.group_name_input.value.strip()
+
+                # Check if empty
+                if not group_raw_value:
+                    errors.append("Group name cannot be empty when grouping is enabled")
+                # Check if starts with a letter
+                elif not group_raw_value[0].isalpha():
+                    errors.append(
+                        f"Group name '{group_raw_value}' must start with a letter"
+                    )
+                else:
+                    # Format and store the group name
+                    formatted_group_name = self.format_variable_name_strict(
+                        group_raw_value
+                    )
+                    self.wizard.group_variable_name = formatted_group_name
+                    self.wizard.group_name_input.set_value(formatted_group_name)
+
         # Get current values from input fields
         for prompt in self.wizard.selected_prompts:
             if prompt in self.wizard.mapping_inputs:

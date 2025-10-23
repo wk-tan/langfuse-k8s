@@ -216,6 +216,8 @@ class DatasetGeneratorService:
         prompt_versions: Dict[str, str] | None = None,
         selected_original_variables: Set[str] | None = None,
         selected_dataset_runs: Dict[str, str] | None = None,
+        group_variables_enabled: bool = False,
+        group_variable_name: str = "",
     ) -> Dict[str, Any]:
         """
         Collect outputs from all selected prompts for dataset generation.
@@ -399,8 +401,20 @@ class DatasetGeneratorService:
 
                     for combination in var_combinations:
                         item_data = base_item_data.copy()
+
+                        # Build prompt outputs
+                        prompt_outputs = {}
                         for i, var_name in enumerate(var_names):
-                            item_data[var_name] = combination[i]["output"]
+                            prompt_outputs[var_name] = combination[i]["output"]
+
+                        # Apply grouping if enabled
+                        if group_variables_enabled and group_variable_name:
+                            # Nest prompt outputs under group name
+                            item_data[group_variable_name] = prompt_outputs
+                        else:
+                            # Add prompt outputs at root level
+                            item_data.update(prompt_outputs)
+
                         collected_data.append(item_data)
                 else:
                     # No outputs found, add empty item
@@ -589,7 +603,7 @@ class DatasetGeneratorService:
             runs_list = []
             runs_by_prompt = {}
 
-            for run in dataset_runs.data:
+            for run in dataset_runs:
                 run_name = run.name
                 runs_list.append(
                     {

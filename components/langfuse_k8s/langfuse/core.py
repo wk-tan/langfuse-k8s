@@ -225,10 +225,20 @@ def bulk_fetch_traces_by_run_names(
 
     for run_name in run_names:
         try:
+            all_traces = []
+            page = 1
+            while True:
+                traces = langfuse_client.api.trace.list(
+                    tags=[run_name], limit=50, page=page
+                )
+                if not traces.data:
+                    break
+                all_traces.extend(traces.data)
+                page += 1
+
             # Fetch all traces for this specific run_name and dataset
-            traces = langfuse_client.api.trace.list(tags=[run_name])
-            traces_by_run[run_name] = traces.data
-            print(f"Fetched {len(traces.data)} traces for run '{run_name}'")
+            traces_by_run[run_name] = all_traces
+            print(f"Fetched {len(all_traces)} traces for run '{run_name}'")
         except Exception as e:
             print(f"Error fetching traces for run '{run_name}': {e}")
             traces_by_run[run_name] = []
@@ -386,13 +396,9 @@ def get_dataset_runs(langfuse_client, dataset_name):
     """
     try:
         dataset_runs = langfuse_client.api.datasets.get_runs(dataset_name=dataset_name)
-        return dataset_runs
+
+        return dataset_runs.data
     except Exception as e:
         print(f"Error getting dataset runs for '{dataset_name}': {e}")
 
-        # Return empty-like object with .data attribute
-        class EmptyRuns:
-            def __init__(self):
-                self.data = []
-
-        return EmptyRuns()
+        return []

@@ -67,6 +67,10 @@ class DatasetGeneratorWizard:
         self.validation_results: Dict[str, Any] = {}
         self.variable_mappings: Dict[str, str] = {}
 
+        # Variable grouping settings
+        self.group_variables_enabled: bool = False
+        self.group_variable_name: str = ""
+
         # Register with global state for project changes
         global_state.register_project_change_callback(self.on_project_change)
 
@@ -105,9 +109,15 @@ class DatasetGeneratorWizard:
         )
         self.dataset_select: Optional[ui.select] = None  # Add dataset select reference
         self.mapping_inputs: Dict[str, ui.input] = {}
+        self.group_checkbox: Optional[ui.checkbox] = None
+        self.group_name_input: Optional[ui.input] = None
+        self.preview_container: Optional[ui.column] = None
         self._validation_notification: Optional[ui.notification] = (
             None  # Add validation notification reference
         )
+        self._generation_notification: Optional[ui.notification] = None
+        self._dataset_generation_notification: Optional[ui.notification] = None
+        self.generate_button: Optional[ui.button] = None
 
         # Initialize service handlers
         self.prompt_handler = DatasetPromptHandler(self)

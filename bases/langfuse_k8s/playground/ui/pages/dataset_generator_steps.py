@@ -182,13 +182,49 @@ class VariableMappingStep(BaseStep):
                 ui.markdown("### Variable Mapping").classes("mb-4")
 
                 with ui.column().classes("w-full gap-4"):
-                    # Reset button only
-                    with ui.row().classes("gap-2 mb-4"):
+                    # Reset button and grouping options
+                    with ui.row().classes("gap-2 mb-4 items-center"):
                         ui.button(
                             "🔄 Reset", on_click=self.wizard.reset_variable_names
                         ).classes(
                             "bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded"
                         )
+
+                        # Grouping toggle
+                        self.wizard.group_checkbox = ui.checkbox(
+                            "Group variables together",
+                            value=self.wizard.group_variables_enabled,
+                        ).classes("ml-4")
+
+                        def on_group_toggle(e):
+                            self.wizard.group_variables_enabled = e.value
+                            if self.wizard.group_name_input:
+                                self.wizard.group_name_input.set_visibility(e.value)
+
+                        self.wizard.group_checkbox.on_value_change(on_group_toggle)
+
+                    # Group name input (shown only when grouping is enabled)
+                    with ui.row().classes(
+                        "w-full items-center gap-4 p-3 border rounded bg-blue-50"
+                    ):
+                        ui.label("Group Name →").classes("w-48 font-medium")
+                        self.wizard.group_name_input = ui.input(
+                            label="Group Variable Name",
+                            value=self.wizard.group_variable_name,
+                            placeholder="e.g., insights",
+                        ).classes("flex-1")
+                        self.wizard.group_name_input.set_visibility(
+                            self.wizard.group_variables_enabled
+                        )
+
+                        def on_group_name_change(e):
+                            self.wizard.group_variable_name = e.value
+
+                        self.wizard.group_name_input.on_value_change(
+                            on_group_name_change
+                        )
+
+                    ui.markdown("**Prompt Output Variables:**").classes("mt-4")
 
                     # Mapping inputs - no validation on change, only on Next button click
                     self.wizard.mapping_inputs = {}
@@ -276,29 +312,93 @@ class DatasetGenerationStep(BaseStep):
             with ui.card().classes("w-full p-6"):
                 ui.markdown("### Dataset Preview").classes("mb-4")
 
+                # Container for preview content
+                self.wizard.preview_container = ui.column().classes("w-full")
+
                 # Generate preview data if not already generated
                 if not self.wizard.generated_data:
-                    self.wizard.generate_preview_data()
+                    # Show loading state first
+                    with self.wizard.preview_container:
+                        ui.markdown("🔄 **Generating cross-join preview...**").classes(
+                            "text-blue-600 mb-4"
+                        )
+                        ui.markdown(
+                            "This may take a while for large datasets. The UI will update when ready."
+                        ).classes("text-gray-600")
 
-                # Show summary
-                ui.markdown(
-                    f"**Total Items:** {len(self.wizard.generated_data)}"
-                ).classes("mb-4")
-                ui.markdown(
-                    f"**Variables:** {', '.join(self.wizard.variable_mappings.values())}"
-                ).classes("mb-4 text-blue-600")
+                    # Show ongoing notification
+                    self.wizard._generation_notification = ui.notification(
+                        "Generating dataset preview... Please wait.",
+                        type="ongoing",
+                        timeout=None,
+                    )
 
-                # Expandable preview with delete functionality
-                self.wizard.create_expandable_preview()
+                    # Use timer to trigger generation without blocking UI
+                    ui.timer(
+                        0.2,
+                        lambda: self._generate_and_update_preview(),
+                        once=True,
+                    )
+                else:
+                    # Data already generated, show it
+                    self._show_preview_content()
 
             # Single generation button with reduced spacing
             with ui.row().classes("w-full justify-center mt-4"):
-                ui.button(
+                self.wizard.generate_button = ui.button(
                     "🚀 Generate Dataset on Langfuse",
                     on_click=self.wizard.generate_and_save_dataset,
                 ).classes(
                     "bg-green-500 hover:bg-green-600 text-white px-8 py-4 rounded-lg font-semibold text-lg"
                 )
+
+    def _generate_and_update_preview(self):
+        """Generate preview data and update the UI (non-blocking)."""
+        try:
+            # Perform the generation
+            self.wizard.generate_preview_data()
+
+            # Dismiss notification
+            if self.wizard._generation_notification:
+                self.wizard._generation_notification.dismiss()
+
+            # Clear loading message and show preview
+            if self.wizard.preview_container:
+                self.wizard.preview_container.clear()
+                with self.wizard.preview_container:
+                    self._show_preview_content()
+
+            ui.notify("Preview generated successfully!", type="positive")
+
+        except Exception as e:
+            # Dismiss notification on error
+            if self.wizard._generation_notification:
+                self.wizard._generation_notification.dismiss()
+
+            ui.notify(f"Error generating preview: {str(e)}", type="negative")
+
+            if self.wizard.preview_container:
+                self.wizard.preview_container.clear()
+                with self.wizard.preview_container:
+                    ui.markdown(f"**Error:** {str(e)}").classes("text-red-600")
+
+    def _show_preview_content(self):
+        """Show the preview content (summary and expandable preview)."""
+        # Show summary
+        ui.markdown(f"**Total Items:** {len(self.wizard.generated_data)}").classes(
+            "mb-4"
+        )
+
+        # Build variables list (handle grouping)
+        if self.wizard.group_variables_enabled and self.wizard.group_variable_name:
+            variables_display = f"{self.wizard.group_variable_name}: {{{', '.join(self.wizard.variable_mappings.values())}}}"
+        else:
+            variables_display = ", ".join(self.wizard.variable_mappings.values())
+
+        ui.markdown(f"**Variables:** {variables_display}").classes("mb-4 text-blue-600")
+
+        # Expandable preview with delete functionality
+        self.wizard.create_expandable_preview()
 
     def _load_original_variables(self):
         """Load available variables from the original dataset items."""
