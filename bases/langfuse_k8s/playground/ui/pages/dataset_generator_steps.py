@@ -308,37 +308,26 @@ class DatasetGenerationStep(BaseStep):
                 self._load_original_variables()
                 self._create_original_variables_selection()
 
-            # Preview section with data generation
+            # Preview section with manual generation
             with ui.card().classes("w-full p-6"):
                 ui.markdown("### Dataset Preview").classes("mb-4")
 
                 # Container for preview content
                 self.wizard.preview_container = ui.column().classes("w-full")
 
-                # Generate preview data if not already generated
+                # Show preview if already generated, otherwise show button
                 if not self.wizard.generated_data:
-                    # Show loading state first
                     with self.wizard.preview_container:
-                        ui.markdown("🔄 **Generating cross-join preview...**").classes(
-                            "text-blue-600 mb-4"
-                        )
                         ui.markdown(
-                            "This may take a while for large datasets. The UI will update when ready."
-                        ).classes("text-gray-600")
+                            "Click the button below to generate a preview of the cross-join dataset."
+                        ).classes("text-gray-600 mb-4")
 
-                    # Show ongoing notification
-                    self.wizard._generation_notification = ui.notification(
-                        "Generating dataset preview... Please wait.",
-                        type="ongoing",
-                        timeout=None,
-                    )
-
-                    # Use timer to trigger generation without blocking UI
-                    ui.timer(
-                        0.2,
-                        lambda: self._generate_and_update_preview(),
-                        once=True,
-                    )
+                        self.wizard.preview_button = ui.button(
+                            "🔄 Generate Preview",
+                            on_click=self._trigger_preview_generation,
+                        ).classes(
+                            "bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded"
+                        )
                 else:
                     # Data already generated, show it
                     self._show_preview_content()
@@ -352,8 +341,24 @@ class DatasetGenerationStep(BaseStep):
                     "bg-green-500 hover:bg-green-600 text-white px-8 py-4 rounded-lg font-semibold text-lg"
                 )
 
-    def _generate_and_update_preview(self):
-        """Generate preview data and update the UI (non-blocking)."""
+    def _trigger_preview_generation(self):
+        """Trigger preview generation with UI feedback (non-blocking pattern)."""
+        # Disable the preview button immediately
+        if hasattr(self.wizard, "preview_button") and self.wizard.preview_button:
+            self.wizard.preview_button.props("disable")
+
+        # Show ongoing notification
+        self.wizard._generation_notification = ui.notification(
+            "Generating cross-join preview... This may take a while for large datasets.",
+            type="ongoing",
+            timeout=None,
+        )
+
+        # Use timer to trigger execution without blocking UI
+        ui.timer(0.5, lambda: self._execute_preview_generation(), once=True)
+
+    def _execute_preview_generation(self):
+        """Execute the actual preview generation (deferred to allow UI update)."""
         try:
             # Perform the generation
             self.wizard.generate_preview_data()
@@ -362,25 +367,32 @@ class DatasetGenerationStep(BaseStep):
             if self.wizard._generation_notification:
                 self.wizard._generation_notification.dismiss()
 
-            # Clear loading message and show preview
+            # Clear button and show preview
             if self.wizard.preview_container:
                 self.wizard.preview_container.clear()
                 with self.wizard.preview_container:
                     self._show_preview_content()
 
-            ui.notify("Preview generated successfully!", type="positive")
+            ui.notify("✅ Preview generated successfully!", type="positive")
 
         except Exception as e:
             # Dismiss notification on error
             if self.wizard._generation_notification:
                 self.wizard._generation_notification.dismiss()
 
-            ui.notify(f"Error generating preview: {str(e)}", type="negative")
+            ui.notify(f"❌ Error generating preview: {str(e)}", type="negative")
 
             if self.wizard.preview_container:
                 self.wizard.preview_container.clear()
                 with self.wizard.preview_container:
-                    ui.markdown(f"**Error:** {str(e)}").classes("text-red-600")
+                    ui.markdown(f"**Error:** {str(e)}").classes("text-red-600 mb-4")
+                    # Re-show the button to allow retry
+                    ui.button(
+                        "🔄 Retry Preview Generation",
+                        on_click=self._trigger_preview_generation,
+                    ).classes(
+                        "bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded"
+                    )
 
     def _show_preview_content(self):
         """Show the preview content (summary and expandable preview)."""

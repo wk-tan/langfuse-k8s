@@ -112,6 +112,7 @@ class DatasetGeneratorWizard:
         self.group_checkbox: Optional[ui.checkbox] = None
         self.group_name_input: Optional[ui.input] = None
         self.preview_container: Optional[ui.column] = None
+        self.preview_button: Optional[ui.button] = None  # Preview generation button
         self._validation_notification: Optional[ui.notification] = (
             None  # Add validation notification reference
         )
