@@ -66,7 +66,7 @@ jobs:
             LANGFUSE_PGQL_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_PASSWORD/versions/latest
             LANGFUSE_PGQL_ROOT_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_ROOT_PASSWORD/versions/latest
             LANGFUSE_ENCRYPTION_KEY:projects//${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_ENCRYPTION_KEY/versions/latest
-            
+
       - name: "Update Pulumi"
         uses: pulumi/actions@v6
         with:
@@ -76,7 +76,7 @@ jobs:
         if: github.event.inputs.langfuse_infra == 'true'
         working-directory: ./projects/langfuse-infra
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
 
       - name: "Provision project: langfuse-infra"
         if: github.event.inputs.langfuse_infra == 'true'
@@ -106,7 +106,7 @@ jobs:
         if: github.event.inputs.langfuse_cluster == 'true'
         working-directory: ./projects/langfuse-cluster
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
 
       - name: "Provision project: langfuse-cluster"
         if: github.event.inputs.langfuse_cluster == 'true'
@@ -142,7 +142,7 @@ jobs:
         if: github.event.inputs.playground == 'true'
         working-directory: ./projects/playground
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
 
       - name: "Provision project: playground"
         if: github.event.inputs.playground == 'true'
@@ -151,7 +151,8 @@ jobs:
           GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
           VERSION: ${{ github.ref_name }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.PLAYGROUND_GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.AUTH_GOOGLE_CLIENT_SECRET }}
         with:
           command: up
           cloud-url: gs://${{ vars.PULUMI_BUCKET }}/playground

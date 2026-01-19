@@ -9,6 +9,7 @@ from enumerator.core import GCPRegionAbbreviation, GCPRegionGarloc
 
 PARENT_DIR = os.fsdecode(Path(__file__).resolve().parents[3])
 GOOGLE_CLIENT_SECRET = os.environ["GOOGLE_CLIENT_SECRET"]
+GOOGLE_CLIENT_ID = os.environ["GOOGLE_CLIENT_ID"]
 
 
 def main() -> None:
@@ -133,6 +134,10 @@ def main() -> None:
                             {
                                 "name": "COMPONENT",
                                 "value": label_config.require("component"),
+                            },
+                            {
+                                "name": "GOOGLE_CLIENT_ID",
+                                "value": GOOGLE_CLIENT_ID,
                             },
                             {
                                 "name": "GOOGLE_CLIENT_SECRET",

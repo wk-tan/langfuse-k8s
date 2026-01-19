@@ -46,8 +46,6 @@ config:
           envs:
             - name: LANGFUSE_HOST
               value: https://langfuse.pulsifi.dev
-            - name: GOOGLE_CLIENT_ID
-              value: 996225698922-f74ouf675g2irrf8kckikje42rf2egrl.apps.googleusercontent.com
             - name: SECRET_KEY
               value: de_team
             - name: BUCKET_NAME

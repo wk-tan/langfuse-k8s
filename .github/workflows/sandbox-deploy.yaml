@@ -36,7 +36,7 @@ jobs:
           TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)  
           BRANCH=${GITHUB_REF_NAME//[\/-]/_}  
           VERSION=${BRANCH}-${TIMESTAMP}  
-          
+
           echo "VERSION $VERSION"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
@@ -75,7 +75,7 @@ jobs:
       - name: "Initialize Pulumi components: langfuse-infra"
         working-directory: ./projects/langfuse-infra
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
 
       - name: "Provision project: langfuse-infra"
         uses: pulumi/actions@v6
@@ -103,7 +103,7 @@ jobs:
       - name: "Initialize Pulumi components: langfuse-cluster"
         working-directory: ./projects/langfuse-cluster
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
 
       - name: "Provision project: langfuse-cluster"
         uses: pulumi/actions@v6
@@ -137,14 +137,15 @@ jobs:
       - name: "Initialize Pulumi components: playground"
         working-directory: ./projects/playground
         run: |
-            cd pulumi && pulumi install
+          cd pulumi && pulumi install
       - name: "Provision project: playground"
         uses: pulumi/actions@v6
         env:
           GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
           VERSION: ${{ steps.configure_version_tag.outputs.VERSION }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.PLAYGROUND_GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.AUTH_GOOGLE_CLIENT_SECRET }}
         with:
           command: up
           cloud-url: gs://${{ vars.PULUMI_BUCKET }}/playground
