@@ -1,6 +1,24 @@
 # CHANGELOG
 
 
+## v1.14.0 (2026-01-19)
+
+### Chores
+
+- Update author metadata to Data Engineering Team
+  ([#58](https://github.com/Pulsifi/de-langfuse-k8s/pull/58),
+  [`2ccf3f7`](https://github.com/Pulsifi/de-langfuse-k8s/commit/2ccf3f742a27245d28ae2e80fcf2494fc3b54155))
+
+DA-900
+
+### Features
+
+- Standardize google client auth ([#60](https://github.com/Pulsifi/de-langfuse-k8s/pull/60),
+  [`b0fdc19`](https://github.com/Pulsifi/de-langfuse-k8s/commit/b0fdc1964a25d45219fb5a5bc0d2f1be00cfc6e1))
+
+DA-906
+
+
 ## v1.13.0 (2025-10-23)
 
 ### Features
