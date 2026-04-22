@@ -1,6 +1,30 @@
 # CHANGELOG
 
 
+## v1.15.0 (2026-04-22)
+
+### Features
+
+- Add workflow to destroy old playground Pulumi stack
+  ([#89](https://github.com/Pulsifi/de-langfuse-k8s/pull/89),
+  [`e729587`](https://github.com/Pulsifi/de-langfuse-k8s/commit/e729587f0f5bf73627ff27734b2e8fe9637c0a94))
+
+* feat: add workflow to destroy old playground Pulumi stack
+
+One-shot manual workflow to run `pulumi destroy` + remove stack on the old
+  projects/playground/pulumi stack after migration to 2-stack deployment.
+
+Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
+
+* chore: remove accidental .claude-shared submodule staging
+
+* feat: add PR label 'sandbox destroy' trigger to destroy-old-stack workflow
+
+---------
+
+Co-authored-by: Claude Sonnet 4.6 <noreply@anthropic.com>
+
+
 ## v1.14.0 (2026-01-19)
 
 ### Chores
