@@ -404,8 +404,8 @@ def auth_callback():
         ui.navigate.to("/login")
 
 
-if __name__ in {"__main__", "__mp_main__"}:
-    # Add custom CSS for modern sidebar navigation
+@app.on_startup
+def _add_global_styles() -> None:
     ui.add_head_html("""
     <style>
     /* Enhanced header styling */
@@ -514,6 +514,8 @@ if __name__ in {"__main__", "__mp_main__"}:
     </style>
     """)
 
+
+if __name__ in {"__main__", "__mp_main__"}:
     ui.run(
         title=f"{APP_NAME} - AI Development Platform",
         port=8080,  # Changed from 8081 to match Docker expose
