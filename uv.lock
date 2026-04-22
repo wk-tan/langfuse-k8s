@@ -336,7 +336,7 @@ wheels = [
 
 [[package]]
 name = "de-langfuse-k8s"
-version = "2.0.1"
+version = "2.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
@@ -1620,7 +1620,7 @@ wheels = [
 
 [[package]]
 name = "prompt-playground"
-version = "2.0.1"
+version = "2.1.0"
 source = { editable = "projects/playground" }
 dependencies = [
     { name = "authlib" },

@@ -180,7 +180,24 @@ def run_litellm_llm(cache_name: str | None = None):
             # Raise as an error to force user attention
             raise ValueError(error_msg)
 
-        return {"result": response_text}
+        # Extract token usage so Langfuse displays it for every provider,
+        # including Anthropic where auto-tracking doesn't fire.
+        result: Dict[str, Any] = {"result": response_text}
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            prompt_tokens = getattr(usage, "prompt_tokens", None)
+            completion_tokens = getattr(usage, "completion_tokens", None)
+            total_tokens = getattr(usage, "total_tokens", None)
+            if prompt_tokens is not None and completion_tokens is not None:
+                result["usage_details"] = {
+                    "input": int(prompt_tokens),
+                    "output": int(completion_tokens),
+                    "total": int(total_tokens)
+                    if total_tokens is not None
+                    else int(prompt_tokens) + int(completion_tokens),
+                }
+
+        return result
 
     return async_wrapper
 

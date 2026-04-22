@@ -137,6 +137,8 @@ def validate_schema_compatibility(
         # Check schema support based on provider
         if provider == "OpenAI":
             supports_schema = check_model_supports_json_schema(model)
+        elif provider == "Anthropic":
+            supports_schema = check_model_supports_json_schema(model)
         elif provider == "Google":
             # Google VertexAI models generally support JSON schema via response_schema
             supports_schema = True  # Most Gemini models support structured output
@@ -147,7 +149,7 @@ def validate_schema_compatibility(
             return False, (
                 f"Model '{model}' does not support JSON schema structured output.\n\n"
                 f"Please either:\n"
-                f"• Switch to a compatible model (e.g., gpt-4, gemini-2.0-flash)\n"
+                f"• Switch to a compatible model (e.g., gpt-4.1, gemini-2.5-flash)\n"
                 f"• Remove the JSON schema from the Schema tab\n\n"
                 f"This prevents unnecessary API costs for unsupported requests."
             )

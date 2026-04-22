@@ -2,10 +2,10 @@ from google import genai
 from google.genai import types
 
 # Create sync client for backwards compatibility (if needed)
-client = genai.Client(vertexai=True, location="us-central1")
+client = genai.Client(vertexai=True, location="global")
 
 # Create and maintain async client for async operations
-async_client = genai.Client(vertexai=True, location="us-central1").aio
+async_client = genai.Client(vertexai=True, location="global").aio
 
 # Model pricing for models with tiered pricing that Langfuse cannot handle
 MODEL_PRICING = {

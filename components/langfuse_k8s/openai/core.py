@@ -4,6 +4,7 @@ Handles model listing and uses LiteLLM for execution.
 """
 
 import os
+import re
 from typing import List
 
 from openai import OpenAI
@@ -25,20 +26,45 @@ def get_openai_models() -> List[str]:
         client = OpenAI(api_key=api_key)
         models = client.models.list()
 
-        # Filter to commonly used chat models for simplicity
+        # Keep only non-reasoning chat models: gpt-4.1+ and gpt-5+.
+        # Exclude reasoning models (o1/o3/o4), legacy 4.x (gpt-4, gpt-4-turbo,
+        # gpt-4o*), and non-chat variants (realtime/audio/search/transcribe/tts/
+        # image/embedding/moderation) and dated snapshots (e.g. gpt-4.1-2025-04-14).
+        allowed_prefixes = ("gpt-4.1", "gpt-5")
+        excluded_substrings = (
+            "realtime",
+            "audio",
+            "search",
+            "transcribe",
+            "tts",
+            "image",
+            "embedding",
+            "moderation",
+            "preview",
+            "chat",
+        )
+
+        def _is_dated_snapshot(model_id: str) -> bool:
+            # e.g. gpt-4.1-2025-04-14 — drop in favour of the rolling alias gpt-4.1
+            return bool(re.search(r"-\d{4}-\d{2}-\d{2}$", model_id))
+
         chat_models = []
         for model in models.data:
             model_id = model.id
-            # Include GPT models that are commonly used for chat
-            if any(prefix in model_id for prefix in ["gpt-4", "gpt-5"]):
-                chat_models.append(model_id)
+            if not model_id.startswith(allowed_prefixes):
+                continue
+            if any(token in model_id for token in excluded_substrings):
+                continue
+            if _is_dated_snapshot(model_id):
+                continue
+            chat_models.append(model_id)
 
-        # Sort models with newer/better ones first
+        # Sort: gpt-5 family first, then gpt-4.1, then alphabetical within each.
         chat_models.sort(
             key=lambda x: (
-                "gpt-5" not in x,  # o3 models first
-                "gpt-4" not in x,  # then gpt-4 models
-                x,  # then alphabetically
+                not x.startswith("gpt-5"),
+                not x.startswith("gpt-4.1"),
+                x,
             )
         )
 

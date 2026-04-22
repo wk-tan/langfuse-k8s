@@ -25,11 +25,18 @@ class APIKeys(BaseSettings):
 class PromptPlaygroundSettings(Settings):  # to change to Settings
     MAX_DATASET_ITEM_CHAR: int = 500
     GOOGLE_MODELS: list[str] = [
+        "gemini-3.1-pro-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3-flash-preview",
+        "gemini-2.5-pro",
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash-001",
-        "gemini-2.0-flash-lite",  # TODO: add price in langfuse app
+    ]
+    ANTHROPIC_MODELS: list[str] = [
+        "anthropic/claude-opus-4-7",
+        "anthropic/claude-opus-4-5",
+        "anthropic/claude-sonnet-4-6",
+        "anthropic/claude-sonnet-4-5",
     ]
 
     GOOGLE_CLIENT_ID: str
@@ -71,7 +78,6 @@ class CAGSettings(Settings):
     MODELS: list[str] = [
         "gemini-2.5-pro",
         "gemini-2.5-flash",
-        "gemini-2.0-flash-001",
-        "gemini-2.0-flash-lite",
+        "gemini-2.5-flash-lite",
     ]
     TTL: int = 60 * 60 * 12

@@ -42,12 +42,24 @@ def get_openai_model_choices() -> List[Tuple[str, str]]:
     return _OPENAI_MODELS_CACHE
 
 
+def get_anthropic_model_choices() -> List[Tuple[str, str]]:
+    """Get Anthropic model choices (served via LiteLLM)."""
+    # Strip the "anthropic/" prefix for display only; keep it in the value so
+    # LiteLLM routes to the Anthropic provider.
+    return [
+        (i.removeprefix("anthropic/").replace("-", " ").title(), i)
+        for i in settings.ANTHROPIC_MODELS
+    ]
+
+
 def get_models_for_provider(provider: str) -> List[Tuple[str, str]]:
     """Get model choices for a specific provider."""
     if provider == "Google":
         return get_google_model_choices()
     elif provider == "OpenAI":
         return get_openai_model_choices()
+    elif provider == "Anthropic":
+        return get_anthropic_model_choices()
     else:
         return []
 
@@ -129,6 +141,8 @@ class ModelSettings:
                 cache_provider = "OpenAI"
             elif actual_model_name.startswith(("gemini-", "models/gemini-")):
                 cache_provider = "Google"
+            elif actual_model_name.startswith(("anthropic/", "claude-")):
+                cache_provider = "Anthropic"
             else:
                 cache_provider = "Google"  # Default fallback
 
@@ -248,7 +262,7 @@ class ModelSettings:
     def update_config(self, config: Dict[str, Any]):
         """Update model configuration from external source (e.g., loaded prompt)."""
         self.current_provider = config.get("provider", "Google")
-        self.current_model = config.get("model", "gemini-1.5-flash-002")
+        self.current_model = config.get("model", "gemini-2.5-flash")
         self.current_temperature = config.get("parameters", {}).get("temperature", 1.0)
         self.current_max_tokens = config.get("parameters", {}).get(
             "max_output_tokens", 2048
@@ -316,7 +330,7 @@ class ModelSettings:
         # Row 1: Provider and Model side by side
         with ui.row().classes("w-full gap-4 mb-4"):
             self.provider_select = ui.select(
-                ["Google", "OpenAI"],
+                ["Google", "OpenAI", "Anthropic"],
                 value=self.current_provider,
                 label="Provider",
             ).classes("flex-1")
