@@ -65,19 +65,3 @@ class PromptPlaygroundSettings(Settings):  # to change to Settings
             }
 
         return config
-
-
-class CAGSettings(Settings):
-    GOOGLE_CLIENT_ID: str
-    GOOGLE_CLIENT_SECRET: str
-    SECRET_KEY: str
-
-    MAX_CACHE_ROWS: int = 20
-    GEMINI_MODEL: str = "gemini-2.5-pro"
-    BUCKET_NAME: str = "data_grounding_test"
-    MODELS: list[str] = [
-        "gemini-2.5-pro",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-    ]
-    TTL: int = 60 * 60 * 12

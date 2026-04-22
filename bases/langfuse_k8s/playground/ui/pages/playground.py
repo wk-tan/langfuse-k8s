@@ -14,9 +14,6 @@ from typing import Any, Dict, List, Optional
 from langfuse_k8s.playground.core.auth.manager import auth_manager
 from langfuse_k8s.playground.core.services import prompt_service
 
-# Import configuration
-from langfuse_k8s.playground.core.services.cache_service import cache_service
-
 # Import services
 from langfuse_k8s.playground.core.services.dataset_service import dataset_service
 from langfuse_k8s.playground.core.services.global_state import global_state
@@ -46,8 +43,6 @@ class PromptPlayground:
         self.model_settings = ModelSettings(
             on_settings_change=self.on_model_settings_change
         )
-        # Set cache support callback after initialization
-        self.model_settings.set_cache_support_callback(self.on_cache_support_change)
         self.message_editor = MessageEditor(on_messages_change=self.on_messages_change)
         self.variables_panel = VariablesPanel(
             on_variables_change=self.on_variables_change
@@ -59,7 +54,6 @@ class PromptPlayground:
         )
 
         # Current state
-        self.current_cached_doc: Optional[str] = None
         self.current_prompt: Optional[str] = None
         self.schema_items: List[Dict[str, str]] = []
 
@@ -69,16 +63,11 @@ class PromptPlayground:
         # UI elements for input/output display
         self.input_display: Optional[ui.markdown] = None
         self.output_display: Optional[ui.markdown] = None
-        self.cached_docs_select: Optional[ui.select] = None
         self._running_notification: Optional[Any] = None
         self.run_prompt_button: Optional[ui.button] = None
 
         # Loading state to prevent recursive calls
         self._loading_prompt = False
-
-        # Cache tab and warning elements
-        self.cache_tab: Optional[ui.tab] = None
-        self.cache_warning_label: Optional[ui.label] = None
 
         # Register with global state for project changes
         global_state.register_project_change_callback(self.on_project_change)
@@ -96,9 +85,6 @@ class PromptPlayground:
             self.variables_panel.clear_variables()
             self.schema_panel.set_schema_items([])
             self.current_prompt = None
-
-            # Update cache options for new project
-            self.refresh_cache_options()
 
             # Update prompt selector options
             if self.prompt_select and hasattr(self.prompt_select, "options"):
@@ -148,71 +134,9 @@ class PromptPlayground:
         # Update stored schema items
         self.schema_items = schema_items
 
-    def on_cache_support_change(self, cache_supported: bool):
-        """Handle cache support change when model changes."""
-        if self.cache_tab:
-            # Enable/disable the cache tab based on model support
-            if cache_supported:
-                self.cache_tab.props("disable=false")
-                if self.cache_warning_label:
-                    self.cache_warning_label.set_visibility(False)
-            else:
-                self.cache_tab.props("disable=true")
-                if self.cache_warning_label:
-                    self.cache_warning_label.set_visibility(True)
-
     def get_current_project(self) -> Optional[str]:
         """Get the current project name for dataset panel."""
         return global_state.get_current_project()
-
-    def _validate_and_set_cache(
-        self, cached_content: Optional[str], context: str = "loading"
-    ) -> Optional[str]:
-        """
-        Unified cache validation and handling.
-
-        Args:
-            cached_content: Cache key to validate
-            context: Context for notifications ("loading" or "running")
-
-        Returns:
-            Valid cache key or None if invalid
-        """
-        if not cached_content:
-            return None
-
-        is_valid, status_msg, cache_info = cache_service.validate_cache(cached_content)
-
-        if is_valid:
-            if context == "loading":
-                ui.notify(f"✅ Cache validated: {status_msg}", type="positive")
-            elif context == "running":
-                ui.notify(
-                    f"✅ Using cache: {cache_info.get('display_name', 'Unknown')}",
-                    type="info",
-                )
-            return cached_content
-        else:
-            # Cache is invalid - clear it
-            self.current_cached_doc = None
-            if self.cached_docs_select:
-                self.cached_docs_select.value = None
-
-            # Show appropriate warning based on context
-            if context == "loading":
-                ui.notify(
-                    f"⚠️ Cache invalid during load: {status_msg}",
-                    type="warning",
-                    timeout=3000,
-                )
-            else:
-                ui.notify(
-                    f"⚠️ Cache invalid, running without cache: {status_msg}",
-                    type="warning",
-                    timeout=3000,
-                )
-
-            return None
 
     async def on_dataset_run_tests(self, selected_row_indices: List[int]):
         """Handle dataset test execution from dataset panel."""
@@ -282,7 +206,6 @@ class PromptPlayground:
                 schema_items=schema_items,
                 upstream_items=[],
                 model_config=model_config,
-                cached_doc=self.current_cached_doc,  # This passes the cache info
                 user_email=session_info["user_email"],
                 session_id=session_info["session_id"],
                 on_result_callback=on_single_result,
@@ -354,33 +277,6 @@ class PromptPlayground:
 
             self.message_editor.set_messages(messages, result["prompt_type"])
 
-            # Set cache if specified in config and validate it
-            cached_content = result.get("prompt_config", {}).get("cached_content")
-            validated_cache = self._validate_and_set_cache(cached_content, "loading")
-            if validated_cache:
-                self.current_cached_doc = validated_cache
-                if self.cached_docs_select:
-                    self.cached_docs_select.value = validated_cache
-
-                # Apply cache-model relationship during prompt loading
-                try:
-                    cache = cache_service.get_cache(validated_cache)
-                    if cache and hasattr(cache, "model"):
-                        cache_model = cache.model
-                        # Only set model from cache if not already locked by cache and model is not None
-                        if (
-                            cache_model
-                            and not self.model_settings.is_model_locked_by_cache
-                        ):
-                            # Set model from cache without showing notification during loading
-                            self.model_settings.set_model_from_cache(
-                                cache_model, notify_change=False
-                            )
-                except Exception as e:
-                    print(
-                        f"Warning: Could not set model from cache during prompt loading: {e}"
-                    )
-
             # Load schemas into schema panel
             if "schemas" in result and result["schemas"]:
                 schema_items = convert_json_schema_to_items(result["schemas"])
@@ -441,22 +337,6 @@ class PromptPlayground:
                 "w-10 bg-blue-100 hover:bg-blue-200 text-blue-600 rounded transition-colors"
             )
 
-    def refresh_cache_options(self):
-        """Refresh cached document options."""
-        try:
-            cache_options = cache_service.get_cache_options_for_dropdown()
-            # Add "None" option for deselection
-            cache_options_with_none = {"": "None (No Cache)"} | cache_options
-            if self.cached_docs_select:
-                self.cached_docs_select.options = cache_options_with_none  # pyright: ignore
-                self.cached_docs_select.update()  # pyright: ignore
-                ui.notify(
-                    f"Refreshed {len(cache_options)} cache options", type="positive"
-                )
-        except Exception as e:
-            print(f"Error refreshing cache options: {e}")
-            ui.notify(f"Error refreshing cache options: {str(e)}", type="negative")
-
     def run_prompt(self):
         """Execute the prompt with current configuration."""
         # Get current model configuration for validation
@@ -503,11 +383,6 @@ class PromptPlayground:
             if not prompt_name:
                 raise ValueError("No prompt selected")
 
-            # Validate cached document before using
-            cached_doc_to_use = self._validate_and_set_cache(
-                self.current_cached_doc, "running"
-            )
-
             # Get current state from components (synchronous parts)
             messages = self.message_editor.get_non_empty_messages()
             prompt_type = self.message_editor.prompt_type
@@ -541,7 +416,6 @@ class PromptPlayground:
                 schema_items=self.schema_items,
                 upstream_items=[],
                 model_config=model_config,
-                cached_doc=cached_doc_to_use,
                 user_email=session_info["user_email"],
                 session_id=session_info["session_id"],
             )
@@ -684,9 +558,6 @@ class PromptPlayground:
                                 schema_tab = ui.tab("SCHEMA").classes(
                                     "text-slate-600 font-medium text-sm"
                                 )
-                                self.cache_tab = ui.tab("CACHE").classes(
-                                    "text-slate-600 font-medium text-sm"
-                                )
                                 dependencies_tab = ui.tab("DEPENDENCIES").classes(
                                     "text-slate-600 font-medium text-sm"
                                 )
@@ -705,101 +576,6 @@ class PromptPlayground:
                                 # Schema tab
                                 with ui.tab_panel(schema_tab):
                                     self.schema_panel.render()
-
-                                # Cache tab
-                                with ui.tab_panel(self.cache_tab):
-                                    # Cache incompatibility warning
-                                    self.cache_warning_label = (
-                                        ui.label(
-                                            "⚠️ Cache is not supported for the selected model. Cache configuration will be ignored during execution."
-                                        )
-                                        .classes(
-                                            "text-orange-600 bg-orange-50 p-3 rounded border border-orange-200 mb-4"
-                                        )
-                                        .style("display: none")
-                                    )
-
-                                    with ui.row().classes("w-full gap-2"):
-                                        # Add "None" option to cache dropdown for deselection
-                                        cache_options = cache_service.get_cache_options_for_dropdown()
-                                        cache_options_with_none = {
-                                            "": "None (No Cache)"
-                                        } | cache_options
-
-                                        self.cached_docs_select = ui.select(
-                                            cache_options_with_none,
-                                            label="Select Cache",
-                                            value=self.current_cached_doc
-                                            if self.current_cached_doc
-                                            else "",
-                                        ).classes("flex-1")
-
-                                        def on_cache_change(e):
-                                            cache_key = e.value
-
-                                            # Handle empty string as None (deselection)
-                                            if cache_key == "":
-                                                cache_key = None
-
-                                            self.current_cached_doc = cache_key
-
-                                            # Skip cache-model logic during prompt loading to prevent recursion
-                                            if self._loading_prompt:
-                                                return
-
-                                            # Handle cache-model relationship
-                                            if cache_key:
-                                                # Cache selected - get model from cache and lock model controls
-                                                try:
-                                                    cache = cache_service.get_cache(
-                                                        cache_key
-                                                    )
-                                                    if cache and hasattr(
-                                                        cache, "model"
-                                                    ):
-                                                        cache_model = cache.model
-                                                        if (
-                                                            cache_model
-                                                        ):  # Ensure model is not None
-                                                            previous_model = self.model_settings.set_model_from_cache(
-                                                                cache_model,
-                                                                notify_change=True,
-                                                            )
-
-                                                            if previous_model:
-                                                                ui.notify(
-                                                                    f"Model changed from {previous_model} to {cache_model} (required by cache)",
-                                                                    type="info",
-                                                                    timeout=5000,
-                                                                )
-                                                    else:
-                                                        ui.notify(
-                                                            "Warning: Could not determine model from cache",
-                                                            type="warning",
-                                                        )
-                                                except Exception as e:
-                                                    ui.notify(
-                                                        f"Error getting cache model: {str(e)}",
-                                                        type="negative",
-                                                    )
-                                            else:
-                                                # No cache selected - re-enable model controls
-                                                self.model_settings.clear_cache_control()
-                                                ui.notify(
-                                                    "Cache deselected - model controls re-enabled",
-                                                    type="info",
-                                                    timeout=3000,
-                                                )
-
-                                        self.cached_docs_select.on_value_change(
-                                            on_cache_change
-                                        )
-
-                                        ui.button(
-                                            "🔄", on_click=self.refresh_cache_options
-                                        ).classes(
-                                            "w-10 bg-blue-100 hover:bg-blue-200 text-blue-600 rounded transition-colors"
-                                        )
 
                                 # Dependencies tab (placeholder for now)
                                 with ui.tab_panel(dependencies_tab):

@@ -15,14 +15,12 @@ async def run_llm_wrapper(
     prompt,
     variants,
     session_info,
-    cached_content=None,
     dataset_run_name=None,
 ) -> str:
-    print("use_cag", cached_content)
     if prompt.config["provider"] == "Google":
-        run_llm = run_vertexai_llm(cached_content)
+        run_llm = run_vertexai_llm()
     else:
-        run_llm = run_litellm_llm(None)
+        run_llm = run_litellm_llm()
 
     tags = [prompt.name, prompt.config["model"]]
     if dataset_run_name:

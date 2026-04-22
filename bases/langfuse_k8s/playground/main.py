@@ -38,7 +38,6 @@ from langfuse_k8s.playground.ui.components.header_project_selector import (
 )
 
 # Import UI pages
-from langfuse_k8s.playground.ui.pages.cache_manager import create_cache_page
 from langfuse_k8s.playground.ui.pages.dataset_generator import (
     create_dataset_generator_page,
 )
@@ -86,7 +85,7 @@ def create_navigation():
             # Right side - project selector (only show if authenticated and on relevant pages)
             if auth_manager.is_authenticated():
                 # Only show project selector on pages that use Langfuse projects
-                # Hidden on: /cache (uses GCP), /login, /health_check, /auth/callback
+                # Hidden on: /login, /health_check, /auth/callback
                 pages_with_project_selector = ["/playground", "/dataset-generator", "/"]
                 if current_path in pages_with_project_selector:
                     header_project_selector = create_header_project_selector()
@@ -177,44 +176,6 @@ def create_navigation():
                         )
                     )
 
-                # Spacer
-                ui.separator().classes("my-2 border-slate-200")
-
-                # Pulsifi GCP Group
-                ui.markdown("**☁️ Pulsifi GCP**").classes(
-                    "text-xs font-bold text-slate-600 uppercase tracking-wide px-2 mb-1"
-                )
-
-                # Cache Manager
-                cache_active = current_path == "/cache"
-                with (
-                    ui.row()
-                    .classes(
-                        "sidebar-nav-item w-full px-3 py-2 rounded-lg cursor-pointer transition-colors group "
-                        + (
-                            "bg-purple-100 border-l-4 border-purple-500"
-                            if cache_active
-                            else "hover:bg-purple-50"
-                        )
-                    )
-                    .on("click", lambda: ui.navigate.to("/cache"))
-                ):
-                    cache_icon = ui.icon("storage").classes(
-                        "text-lg transition-transform cursor-help "
-                        + ("text-purple-700" if cache_active else "text-purple-600")
-                    )
-                    with cache_icon:
-                        ui.tooltip("Manage document caches").classes("text-sm")
-
-                    ui.markdown("**Cache Manager**").classes(
-                        "ml-3 m-0 transition-all "
-                        + (
-                            "text-purple-800 font-bold"
-                            if cache_active
-                            else "text-slate-700 group-hover:text-purple-700"
-                        )
-                    )
-
                 ui.separator().classes("my-4")
 
             # Sidebar footer - User info
@@ -296,22 +257,6 @@ def playground_page():
     with ui.column().classes("w-full"):
         # Create playground UI
         create_playground_ui()
-
-
-@ui.page("/cache")
-def cache_page():
-    """Cache management page."""
-    # Require authentication
-    if not auth_manager.require_auth():
-        return
-
-    create_navigation()
-
-    with ui.column().classes("w-full p-4"):
-        # Create cache page UI
-        cache_page_instance = create_cache_page()
-        # Load initial data when page is accessed
-        cache_page_instance.on_mount()
 
 
 @ui.page("/dataset-generator")

@@ -4,7 +4,7 @@ Eliminates code duplication between prompt_service and dataset_service.
 """
 
 import traceback
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from langfuse_k8s.langfuse.core import (
     create_prompt_version_if_updated,
@@ -112,7 +112,6 @@ def prepare_prompt_config(
     model_config: Dict[str, Any],
     schema_items: List[Dict[str, str]],
     user_email: str,
-    cached_doc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Prepare prompt configuration from various inputs.
@@ -132,7 +131,6 @@ def prepare_prompt_config(
         },
         "schemas": schemas,
         "updated_by": user_email,
-        "cached_content": cached_doc,
     }
 
     return prompt_config
@@ -183,7 +181,6 @@ def create_or_update_prompt(
     schema_items: List[Dict[str, str]],
     model_config: Dict[str, Any],
     user_email: str,
-    cached_doc: Optional[str] = None,
 ):
     """
     Common function to create or update a prompt with all configuration.
@@ -196,16 +193,13 @@ def create_or_update_prompt(
         schema_items: List of schema item dictionaries
         model_config: Model configuration dictionary
         user_email: User email for tracking
-        cached_doc: Optional cached document reference
 
     Returns:
         Tuple of (prompt, prompt_config) or (None, None, error_message)
     """
     try:
         # Prepare prompt configuration
-        prompt_config = prepare_prompt_config(
-            model_config, schema_items, user_email, cached_doc
-        )
+        prompt_config = prepare_prompt_config(model_config, schema_items, user_email)
 
         # Prepare chat and text prompts
         chat_prompt, text_prompt = prepare_chat_and_text_prompts(prompt_type, messages)

@@ -84,7 +84,7 @@ def calculate_cost_details(response, model: str) -> dict:
     return cost_details
 
 
-def run_vertexai_llm(cache_name: str | None):
+def run_vertexai_llm():
     async def async_wrapper(formatted_prompt, prompt_config: dict):
         # Handle different prompt formats
         if isinstance(formatted_prompt, list):
@@ -129,10 +129,6 @@ def run_vertexai_llm(cache_name: str | None):
         # Add system_instruction if present
         if system_instruction:
             config_params["system_instruction"] = system_instruction
-
-        # Add cached_content if present
-        if cache_name:
-            config_params["cached_content"] = cache_name
 
         # Add JSON Schema configuration if present
         if prompt_config.get("schemas"):

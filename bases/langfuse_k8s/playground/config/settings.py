@@ -3,11 +3,10 @@ Application settings for Pulsifi Prompt Lab.
 Centralizes all configuration management.
 """
 
-from langfuse_k8s.settings.core import CAGSettings, PromptPlaygroundSettings
+from langfuse_k8s.settings.core import PromptPlaygroundSettings
 
 # Load settings instances
 app_settings = PromptPlaygroundSettings()  # pyright: ignore
-cache_settings = CAGSettings()  # pyright: ignore
 
 # Application constants
 APP_NAME = "Pulsifi Prompt Lab"
@@ -18,7 +17,6 @@ DEFAULT_PORT = 8081
 # Export for easy access
 __all__ = [
     "app_settings",
-    "cache_settings",
     "APP_NAME",
     "APP_VERSION",
     "DEFAULT_PORT",

@@ -141,7 +141,6 @@ class DatasetService:
         schema_items: List[Dict[str, str]],
         upstream_items: List[Dict[str, str]],
         model_config: Dict[str, Any],
-        cached_doc: Optional[str] = None,
         user_email: str = "playground_user",
         session_id: str = "playground_session",
         on_result_callback: Optional[Callable] = None,
@@ -181,7 +180,6 @@ class DatasetService:
                 schema_items=schema_items,
                 model_config=model_config,
                 user_email=user_email,
-                cached_doc=cached_doc,
             )
 
             if error or not prompt or not prompt_config:
@@ -190,7 +188,6 @@ class DatasetService:
             session_info = prepare_session_info(user_email, session_id)
 
             results = []
-            cached_content = cached_doc if cached_doc else None
             schemas = prompt_config.get("schemas", {})
 
             # Generate single run_name timestamp for entire batch
@@ -231,7 +228,6 @@ class DatasetService:
                             prompt,
                             variables,
                             session_info=session_info,
-                            cached_content=cached_content,
                             dataset_run_name=run_name,
                         )
 

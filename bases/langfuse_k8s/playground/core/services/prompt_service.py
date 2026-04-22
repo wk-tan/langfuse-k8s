@@ -75,7 +75,6 @@ async def run_prompt(
     schema_items: List[Dict[str, str]],
     upstream_items: List[Dict[str, str]],
     model_config: Dict[str, Any],
-    cached_doc: Optional[str] = None,
     user_email: str = "playground_user",
     session_id: str = "playground_session",
 ) -> Tuple[str, Optional[str]]:
@@ -105,7 +104,6 @@ async def run_prompt(
             schema_items=schema_items,
             model_config=model_config,
             user_email=user_email,
-            cached_doc=cached_doc,
         )
 
         if error or not prompt or not prompt_config:
@@ -123,7 +121,6 @@ async def run_prompt(
         session_info = prepare_session_info(user_email, session_id)
 
         # Run LLM
-        cached_content = cached_doc if cached_doc else None
         with langfuse_client.start_as_current_observation(
             as_type="span",
             name="playground-llm-run",
@@ -134,7 +131,6 @@ async def run_prompt(
                 prompt,
                 all_variables,
                 session_info=session_info,
-                cached_content=cached_content,
             )
         langfuse_client.flush()
 

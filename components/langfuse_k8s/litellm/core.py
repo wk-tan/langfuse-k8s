@@ -105,12 +105,9 @@ def build_litellm_config(prompt_config: Dict[str, Any]) -> Dict[str, Any]:
     return config
 
 
-def run_litellm_llm(cache_name: str | None = None):
+def run_litellm_llm():
     """
     Create a LiteLLM wrapper function compatible with the existing interface.
-
-    Args:
-        cache_name: Optional cache name (not used in LiteLLM, kept for compatibility)
 
     Returns:
         Function that executes LiteLLM completion
@@ -200,22 +197,3 @@ def run_litellm_llm(cache_name: str | None = None):
         return result
 
     return async_wrapper
-
-
-def supports_caching(model_name: str) -> bool:
-    """
-    Check if a model supports caching (Google VertexAI models only).
-
-    Args:
-        model_name: The model name to check
-
-    Returns:
-        True if caching is supported, False otherwise
-    """
-    # Handle None or empty model names safely
-    if not model_name:
-        return False
-
-    # Only Google VertexAI models support caching
-    google_prefixes = ["gemini-", "models/gemini-"]
-    return any(model_name.startswith(prefix) for prefix in google_prefixes)
