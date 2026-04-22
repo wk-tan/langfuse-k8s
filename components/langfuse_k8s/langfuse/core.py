@@ -2,6 +2,7 @@ from typing import Dict, List
 
 import requests
 
+from langfuse import propagate_attributes
 from langfuse.model import (
     TextPromptClient,
 )
@@ -29,9 +30,19 @@ def list_datasets(host, public_key, secret_key):
     return dataset_names
 
 
-def list_prompts(client, limit=100):
-    # https://github.com/orgs/langfuse/discussions/4009
-    return [prompt.name for prompt in client.api.prompts.list(limit=limit).data]
+def list_prompts(host, public_key, secret_key, limit=100):
+    url = f"{host}/api/public/v2/prompts"
+    response = requests.get(
+        url,
+        params={"limit": limit},
+        auth=(public_key, secret_key),
+    )
+    if response.status_code == 200:
+        return [p["name"] for p in response.json().get("data", [])]
+    print(
+        f"Failed to retrieve prompts. Status code: {response.status_code} \n Error message: {response.text}"
+    )
+    return []
 
 
 def create_prompt(client, prompt_name, prompt_config, prompt: str | list, prompt_type):
@@ -164,42 +175,42 @@ async def wrap_langfuse_llm_run(
     # else:
     #     input_values = {"messages": formatted_prompt, **input_variables}
 
-    root_span.update_trace(
-        name="playground-llm-run",
+    langfuse_client.set_current_trace_io(input=input_variables)
+
+    with propagate_attributes(
+        trace_name="playground-llm-run",
         user_id=session_info.get("user_email", "anonymous"),
         session_id=session_info.get("session_id"),
         tags=tags,
-        input=input_variables,  # input_values,
-    )
+    ):
+        with langfuse_client.start_as_current_observation(
+            as_type="generation",
+            name=prompt.name,
+            model=prompt.config.get("model", "unknown_model"),
+            input=input_variables,
+            model_parameters=prompt.config.get("parameters", {}),
+            prompt=prompt,
+        ) as generation:
+            llm_result = await run_llm(formatted_prompt, prompt.config)
 
-    with langfuse_client.start_as_current_observation(
-        as_type="generation",
-        name=prompt.name,
-        model=prompt.config.get("model", "unknown_model"),
-        input=input_variables,
-        model_parameters=prompt.config.get("parameters", {}),
-        prompt=prompt,
-    ) as generation:
-        llm_result = await run_llm(formatted_prompt, prompt.config)
+            # Extract output text from result dict
+            output_text = llm_result["result"]
 
-        # Extract output text from result dict
-        output_text = llm_result["result"]
+            # Build update params
+            update_params = {"output": output_text}
 
-        # Build update params
-        update_params = {"output": output_text}
+            # Add usage_details if provided (Gemini models need explicit usage tracking)
+            if "usage_details" in llm_result:
+                update_params["usage_details"] = llm_result["usage_details"]
 
-        # Add usage_details if provided (Gemini models need explicit usage tracking)
-        if "usage_details" in llm_result:
-            update_params["usage_details"] = llm_result["usage_details"]
+            # Add cost_details if provided (models with tiered pricing that Langfuse can't handle)
+            if "cost_details" in llm_result:
+                update_params["cost_details"] = llm_result["cost_details"]
 
-        # Add cost_details if provided (models with tiered pricing that Langfuse can't handle)
-        if "cost_details" in llm_result:
-            update_params["cost_details"] = llm_result["cost_details"]
-
-        generation.update(**update_params)
+            generation.update(**update_params)
 
     root_span.update(output=output_text)
-    root_span.update_trace(output=output_text)
+    langfuse_client.set_current_trace_io(output=output_text)
 
     return output_text
 

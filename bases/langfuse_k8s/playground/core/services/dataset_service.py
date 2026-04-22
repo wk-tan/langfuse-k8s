@@ -214,9 +214,16 @@ class DatasetService:
                 variables = dataset_item.input.copy()
 
                 # Run with dataset item observation using the shared run_name
-                with dataset_item.run(
-                    run_name=run_name,
+                with langfuse_client.start_as_current_observation(
+                    as_type="span",
+                    name="dataset-item-run",
                 ) as root_span:
+                    langfuse_client.api.dataset_run_items.create(
+                        run_name=run_name,
+                        dataset_item_id=dataset_item.id,
+                        trace_id=langfuse_client.get_current_trace_id(),
+                        observation_id=langfuse_client.get_current_observation_id(),
+                    )
                     try:
                         llm_output = await run_llm_wrapper(
                             langfuse_client,

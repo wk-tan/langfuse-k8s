@@ -25,8 +25,11 @@ def load_prompts_for_project(project_name: str) -> dict:
 
     try:
         project_config = settings.get_langfuse_config()[project_name]
-        langfuse_client = get_langfuse_client(project_name, project_config)
-        prompts = list_prompts(langfuse_client)
+        prompts = list_prompts(
+            project_config["host"],
+            project_config["public_key"],
+            project_config["secret_key"],
+        )
 
         # Sort prompts alphabetically (case-insensitive)
         sorted_prompts = sorted(prompts, key=str.lower)

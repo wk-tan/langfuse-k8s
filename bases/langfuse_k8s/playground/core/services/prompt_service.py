@@ -124,7 +124,8 @@ async def run_prompt(
 
         # Run LLM
         cached_content = cached_doc if cached_doc else None
-        with langfuse_client.start_as_current_span(
+        with langfuse_client.start_as_current_observation(
+            as_type="span",
             name="playground-llm-run",
         ) as root_span:
             output = await run_llm_wrapper(

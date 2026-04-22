@@ -2,6 +2,27 @@
 Main entry point for Pulsifi Prompt Lab.
 A comprehensive AI development platform with prompt playground, cache management, and authentication.
 """
+# ruff: noqa: E402
+
+import logging
+
+
+class _NiceguiRequestNotSetFilter(logging.Filter):
+    # Silences a known NiceGUI 3.x bug where prune_user_storage() hits a
+    # request-less Client and raises RuntimeError('Request is not set').
+    # The error is caught internally and harmless, but logged every ~10s.
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info
+        if (
+            exc
+            and isinstance(exc[1], RuntimeError)
+            and str(exc[1]) == "Request is not set"
+        ):
+            return False
+        return True
+
+
+logging.getLogger("nicegui").addFilter(_NiceguiRequestNotSetFilter())
 
 # Import configuration
 from langfuse_k8s.playground.config.settings import APP_NAME, app_settings
