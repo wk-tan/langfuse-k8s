@@ -1,0 +1,7 @@
+name: de-langfuse-k8s-infrastructure
+description: Infrastructure-as-Code for LLM Orchestrator Cloud Run services
+runtime:
+  name: python
+  options:
+    toolchain: uv
+    virtualenv: .venv

@@ -1,0 +1,137 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: data-production-warehouse
+
+resources:
+  - ../../base
+
+# Placeholder — set dynamically in CI/CD via: kustomize edit set image
+images:
+  - name: IMAGE_URL
+    newName: IMAGE_URL_PLACEHOLDER
+
+patches:
+  # Scaling
+  - patch: |-
+      - op: add
+        path: /spec/template/metadata/annotations/autoscaling.knative.dev~1minScale
+        value: "1"
+      - op: add
+        path: /spec/template/metadata/annotations/autoscaling.knative.dev~1maxScale
+        value: "2"
+    target:
+      kind: Service
+      name: prompt-playground
+
+  # Service account
+  - patch: |-
+      - op: add
+        path: /spec/template/spec/serviceAccountName
+        value: cloud-run-prompt-playground@data-production-warehouse.iam.gserviceaccount.com
+    target:
+      kind: Service
+      name: prompt-playground
+
+  # Secrets annotation
+  - patch: |-
+      - op: add
+        path: /spec/template/metadata/annotations/run.googleapis.com~1secrets
+        value: "LANGFUSE_API_KEYS:projects/data-production-warehouse/secrets/LANGFUSE_API_KEYS,OPENAI_API_KEY:projects/data-production-warehouse/secrets/OPENAI_API_KEY,ANTHROPIC_API_KEY:projects/data-production-warehouse/secrets/ANTHROPIC_API_KEY,GOOGLE_AUTH_CLIENT_SECRET:projects/data-production-warehouse/secrets/GOOGLE_AUTH_CLIENT_SECRET"
+    target:
+      kind: Service
+      name: prompt-playground
+
+  # Replace ENVIRONMENT placeholder
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: production
+    target:
+      kind: Service
+      name: prompt-playground
+
+  # Production environment variables
+  - patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: GCP_PROJECT_ID
+          value: data-production-warehouse
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: GCP_REGION_ABBREV
+          value: sg
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: GCP_REGION_SUFFIX
+          value: _sg
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: LANGFUSE_HOST
+          value: https://langfuse.pulsifi.dev
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SECRET_KEY
+          value: de_team
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: BUCKET_NAME
+          value: pulsifi-production-confluence-spaces
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: LANGFUSE_API_KEYS
+          valueFrom:
+            secretKeyRef:
+              name: LANGFUSE_API_KEYS
+              key: latest
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: OPENAI_API_KEY
+              key: latest
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: ANTHROPIC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ANTHROPIC_API_KEY
+              key: latest
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: GOOGLE_CLIENT_ID
+          value: CLIENT_ID_PLACEHOLDER
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: GOOGLE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: GOOGLE_AUTH_CLIENT_SECRET
+              key: latest
+    target:
+      kind: Service
+      name: prompt-playground
+
+  # Production resource limits
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 4Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "2"
+    target:
+      kind: Service
+      name: prompt-playground

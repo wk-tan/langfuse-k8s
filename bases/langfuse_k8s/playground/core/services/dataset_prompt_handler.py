@@ -106,8 +106,9 @@ class DatasetPromptHandler:
                         # Checkbox
                         ui.checkbox(
                             value=prompt_key in self.wizard.selected_prompts,
-                            on_change=lambda e,
-                            p=prompt_key: self.toggle_prompt_selection(p, e.value),
+                            on_change=lambda e, p=prompt_key: (
+                                self.toggle_prompt_selection(p, e.value)
+                            ),
                         ).props('color="primary"').classes("q-checkbox flex-shrink-0")
 
                         ui.icon("psychology").classes("text-blue-600 flex-shrink-0")

@@ -233,9 +233,9 @@ class CachePage:
                         with ui.column().classes("gap-2"):
                             ui.button(
                                 "🗑️ Delete",
-                                on_click=lambda e,
-                                key=cache_key,
-                                name=display_name: self.delete_cache(key, name),
+                                on_click=lambda e, key=cache_key, name=display_name: (
+                                    self.delete_cache(key, name)
+                                ),
                             ).props("dense").classes(
                                 "bg-red-100 hover:bg-red-200 text-red-700 rounded transition-colors"
                             )
@@ -246,8 +246,9 @@ class CachePage:
                             ui.label(cache_key).classes("font-mono text-xs break-all")
                             ui.button(
                                 "📋 Copy Key",
-                                on_click=lambda e,
-                                key=cache_key: self._copy_to_clipboard(key),
+                                on_click=lambda e, key=cache_key: (
+                                    self._copy_to_clipboard(key)
+                                ),
                             ).props("dense flat").classes(
                                 "mt-2 text-blue-600 hover:bg-blue-50 rounded"
                             )

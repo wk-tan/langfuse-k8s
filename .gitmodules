@@ -1,0 +1,3 @@
+[submodule ".claude-shared"]
+	path = .claude-shared
+	url = git@github.com:Pulsifi/de-claude-rules-shared.git

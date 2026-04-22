@@ -1,0 +1,34 @@
+config:
+  gcp:project: data-production-warehouse
+  input:environment: production
+  input:projects:
+    - name: playground
+      service_account:
+        account_id: cloud-run-prompt-playground
+        description: Allow prompt-playground service to access logging service and secret
+        display_name: cloud-run-prompt-playground
+      service_account_iam:
+        account_id: cloud-run-prompt-playground
+        roles:
+          - roles/logging.logWriter
+          - roles/aiplatform.user
+          - roles/secretmanager.secretAccessor
+          - roles/storage.objectUser
+      artifact_registry:
+        cleanup_policy_dry_run: false
+        cleanup_policies:
+          - action: DELETE
+            id: delete-prerelease
+            condition:
+              older_than: 2592000s
+          - action: KEEP
+            id: keep-minimum-versions
+            most_recent_versions:
+              keep_count: 10
+        description: Container registry for prompt-playground Cloud Run service
+        format: DOCKER
+        locations:
+          - asia-southeast1
+        repository_id: prompt-playground
+  label:component: pms
+  label:epic: playground

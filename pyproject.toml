@@ -15,7 +15,7 @@ dependencies = [
     "google-cloud-logging>=3.12.1",
     "html2text>=2025.4.15",
     "itsdangerous>=2.2.0",
-    "langfuse>=3.6.0",
+    "langfuse>=3.6.0,<4",
     "litellm>=1.77.1",
     "nicegui>=2.22.2",
     "pandas>=2.3.3",
@@ -87,4 +87,8 @@ upload_to_release = true
 default-groups = "all"
 
 [tool.uv.workspace]
-members = ["projects/*"]
+members = [
+    "projects/*",
+    "infrastructure/pulumi/langfuse-infra",
+    "infrastructure/pulumi/langfuse-cluster",
+]

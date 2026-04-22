@@ -215,9 +215,11 @@ class MessageEditor:
                 .classes("w-full")
             )
             text.on_value_change(
-                lambda e: self.current_editor.update_text_prompt(e.value)
-                if hasattr(self.current_editor, "update_text_prompt")
-                else None  # pyright: ignore
+                lambda e: (
+                    self.current_editor.update_text_prompt(e.value)
+                    if hasattr(self.current_editor, "update_text_prompt")
+                    else None
+                )  # pyright: ignore
             )
 
         else:

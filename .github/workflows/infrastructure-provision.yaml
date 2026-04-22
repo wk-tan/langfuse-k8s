@@ -1,0 +1,185 @@
+name: Infrastructure Provision
+run-name: Provision ${{ github.event_name == 'workflow_dispatch' && 'production' || 'sandbox' }} infrastructure
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+jobs:
+  provision-infrastructure:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'provision infrastructure')
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'sandbox' }}
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    steps:
+      - name: "Check out GitHub repository"
+        uses: actions/checkout@v4
+
+      - name: "Determine stack and version"
+        id: determine-stack-version
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            STACK="production"
+            VERSION=$(echo "${{ github.ref }}" | sed 's|refs/tags/v||')
+            echo "Using version from selected tag: ${VERSION}"
+          else
+            STACK="sandbox"
+            TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)
+            BRANCH=${GITHUB_REF_NAME//[\/-]/_}
+            VERSION=${BRANCH}-${TIMESTAMP}
+            echo "Generated sandbox version: ${VERSION}"
+          fi
+
+          echo "Deploying to stack: ${STACK} with version: ${VERSION}"
+          echo "STACK=${STACK}" >> $GITHUB_OUTPUT
+          echo "VERSION=${VERSION}" >> $GITHUB_OUTPUT
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: "Set up uv"
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.7.8"
+
+      - name: "Extract Pulumi version from lock file"
+        id: extract-pulumi-version
+        run: |
+          PULUMI_VERSION=$(grep -A 1 '^name = "pulumi"$' uv.lock | grep '^version = ' | head -1 | sed 's/version = "\(.*\)"/\1/')
+          echo "PULUMI_VERSION=${PULUMI_VERSION}" >> $GITHUB_OUTPUT
+
+      - name: "Authenticate to Google Cloud"
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: "access_token"
+          workload_identity_provider: "projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/gha-${{ vars.ENVIRONMENT }}/providers/pulsifi-github-${{ vars.ENVIRONMENT }}"
+          service_account: "github-actions@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
+
+      - name: "Install Google Kubernetes Engine plugin"
+        uses: simenandre/setup-gke-gcloud-auth-plugin@v1
+
+      - name: "Get secrets from Secret Manager"
+        id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@v2
+        with:
+          secrets: |
+            LANGFUSE_SALT:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_SALT/versions/latest
+            LANGFUSE_NEXT_AUTH:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_NEXT_AUTH/versions/latest
+            LANGFUSE_REDIS_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_REDIS_PASSWORD/versions/latest
+            LANGFUSE_CLICKHOUSE_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_CLICKHOUSE_PASSWORD/versions/latest
+            LANGFUSE_PGQL_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_PASSWORD/versions/latest
+            LANGFUSE_PGQL_ROOT_PASSWORD:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_PGQL_ROOT_PASSWORD/versions/latest
+            LANGFUSE_ENCRYPTION_KEY:projects/${{ vars.GCP_PROJECT_ID }}/secrets/LANGFUSE_ENCRYPTION_KEY/versions/latest
+
+      - name: "Update Pulumi"
+        uses: pulumi/actions@v6
+        with:
+          pulumi-version: ${{ steps.extract-pulumi-version.outputs.PULUMI_VERSION }}
+
+      # -----------------------------------------------------------------------
+      # langfuse-infra
+      # -----------------------------------------------------------------------
+
+      - name: "Initialize Pulumi components: langfuse-infra"
+        working-directory: infrastructure/pulumi/langfuse-infra
+        run: pulumi install
+
+      - name: "Provision project: langfuse-infra"
+        uses: pulumi/actions@v6
+        env:
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ steps.determine-stack-version.outputs.VERSION }}
+          LANGFUSE_PGQL_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_PGQL_PASSWORD }}
+          LANGFUSE_PGQL_ROOT_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_PGQL_ROOT_PASSWORD }}
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}/langfuse-infra
+          work-dir: infrastructure/pulumi/langfuse-infra
+          stack-name: organization/langfuse-infra/${{ steps.determine-stack-version.outputs.STACK }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }
+
+      # -----------------------------------------------------------------------
+      # langfuse-cluster
+      # -----------------------------------------------------------------------
+
+      - name: "Initialize Pulumi components: langfuse-cluster"
+        working-directory: infrastructure/pulumi/langfuse-cluster
+        run: pulumi install
+
+      - name: "Get GKE credentials for langfuse-cluster"
+        run: |
+          gcloud container clusters get-credentials langfuse-cluster \
+            --region=asia-southeast1 \
+            --project=${{ vars.GCP_PROJECT_ID }}
+
+      - name: "Provision project: langfuse-cluster"
+        uses: pulumi/actions@v6
+        env:
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ steps.determine-stack-version.outputs.VERSION }}
+          AUTH_GOOGLE_CLIENT_ID: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
+          AUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.AUTH_GOOGLE_CLIENT_SECRET }}
+          LANGFUSE_SALT: ${{ steps.secrets.outputs.LANGFUSE_SALT }}
+          LANGFUSE_NEXT_AUTH: ${{ steps.secrets.outputs.LANGFUSE_NEXT_AUTH }}
+          LANGFUSE_REDIS_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_REDIS_PASSWORD }}
+          LANGFUSE_CLICKHOUSE_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_CLICKHOUSE_PASSWORD }}
+          LANGFUSE_PGQL_PASSWORD: ${{ steps.secrets.outputs.LANGFUSE_PGQL_PASSWORD }}
+          LANGFUSE_ENCRYPTION_KEY: ${{ steps.secrets.outputs.LANGFUSE_ENCRYPTION_KEY }}
+          USE_GKE_GCLOUD_AUTH_PLUGIN: "True"
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}/langfuse-cluster
+          work-dir: infrastructure/pulumi/langfuse-cluster
+          stack-name: organization/langfuse-cluster/${{ steps.determine-stack-version.outputs.STACK }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }
+
+      # -----------------------------------------------------------------------
+      # playground infrastructure (SA + Artifact Registry)
+      # -----------------------------------------------------------------------
+
+      - name: "Initialize Pulumi dependencies: playground infrastructure"
+        working-directory: infrastructure/pulumi/playground
+        run: pulumi install
+
+      - name: "Provision playground infrastructure"
+        uses: pulumi/actions@v6
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_PASSPHRASE }}
+          VERSION: ${{ steps.determine-stack-version.outputs.VERSION }}
+        with:
+          command: up
+          cloud-url: gs://${{ vars.PULUMI_BUCKET }}
+          work-dir: infrastructure/pulumi/playground
+          stack-name: ${{ steps.determine-stack-version.outputs.STACK }}
+          upsert: true
+          comment-on-pr: true
+          edit-pr-comment: false
+          refresh: true
+          config-map: |
+            {
+              input:version: { value: ${{ env.VERSION }}, secret: false },
+            }

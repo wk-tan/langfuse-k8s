@@ -1,0 +1,63 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: prompt-playground
+  labels:
+    component: pms
+    epic: playground
+    owner: data-engineering
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      labels:
+        component: pms
+        epic: playground
+        owner: data-engineering
+      annotations:
+        run.googleapis.com/cpu-throttling: "false"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      timeoutSeconds: 120
+      containers:
+      - name: prompt-playground
+        image: IMAGE_URL
+        ports:
+        - containerPort: 8080
+          name: http1
+        env:
+        - name: ENVIRONMENT
+          value: ENVIRONMENT_PLACEHOLDER
+        - name: VERSION
+          value: VERSION_PLACEHOLDER
+        - name: GCP_REGION
+          value: asia-southeast1
+        - name: EPIC
+          value: playground
+        - name: COMPONENT
+          value: pms
+        startupProbe:
+          httpGet:
+            path: /health_check
+            port: 8080
+          initialDelaySeconds: 60
+          timeoutSeconds: 10
+          periodSeconds: 30
+          successThreshold: 1
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health_check
+            port: 8080
+          initialDelaySeconds: 90
+          timeoutSeconds: 5
+          periodSeconds: 60
+          failureThreshold: 3
+        resources:
+          limits:
+            cpu: "1"
+            memory: 2Gi
+  traffic:
+  - latestRevision: true
+    percent: 100
