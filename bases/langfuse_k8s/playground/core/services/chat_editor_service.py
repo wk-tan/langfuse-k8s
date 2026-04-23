@@ -47,6 +47,17 @@ _RESPONSE_SCHEMA: Dict[str, Any] = {
     "additionalProperties": False,
 }
 
+# Chat-edit is mechanical text rewriting — it doesn't need the same model
+# the user picked for their actual prompt runtime. Force a fast SKU within
+# whatever provider they've configured (same API key, same billing) so edit
+# latency stays snappy even when their main prompt runs on Opus / gpt-5.
+# Falls back to the user's selected model if their provider isn't here.
+_FAST_EDIT_MODEL_BY_PROVIDER: Dict[Optional[str], str] = {
+    "OpenAI": "gpt-4.1-mini",
+    "Anthropic": "anthropic/claude-haiku-4-5-20251001",
+    "Google": "gemini-2.5-flash",
+}
+
 
 async def edit_prompt(
     current_content: str,
@@ -86,11 +97,21 @@ async def edit_prompt(
         {"role": "user", "content": "\n\n".join(user_parts)},
     ]
 
-    model_name = model_config["model"]
+    # Override the user's model choice with a fast SKU within the same
+    # provider — chat-edit is mechanical, doesn't need their Opus-class model.
+    provider = model_config.get("provider")
+    user_selected_model = str(model_config["model"])
+    edit_model: str = _FAST_EDIT_MODEL_BY_PROVIDER.get(provider, user_selected_model)
+
+    # The user's model_config["max_tokens"] is tuned for their actual prompt's
+    # output (often short paragraphs). Chat-edit needs to return the full
+    # rewritten prompt body inside a JSON envelope — always much longer.
+    # Hard-code a high ceiling so large prompt rewrites don't silently
+    # truncate mid-string and break JSON parsing.
     litellm_kwargs: Dict[str, Any] = {
-        "model": model_name,
+        "model": edit_model,
         "temperature": model_config.get("temperature", 0.3),
-        "max_tokens": model_config.get("max_tokens", 4096),
+        "max_tokens": 16384,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
@@ -104,9 +125,9 @@ async def edit_prompt(
     # Google/Vertex models need the vertex_ai/ prefix and an explicit location,
     # otherwise LiteLLM defaults to us-central1 which doesn't serve every
     # preview model (e.g. gemini-3.1-pro-preview).
-    if model_config.get("provider") == "Google":
-        if not model_name.startswith("vertex_ai/"):
-            litellm_kwargs["model"] = f"vertex_ai/{model_name}"
+    if provider == "Google":
+        if not edit_model.startswith("vertex_ai/"):
+            litellm_kwargs["model"] = f"vertex_ai/{edit_model}"
         litellm_kwargs["vertex_location"] = "global"
         litellm_kwargs["vertex_project"] = app_settings.GCP_PROJECT_ID
 
@@ -122,7 +143,8 @@ async def edit_prompt(
         trace_input["attached_example"] = attached_example
     trace_metadata = {
         "project": project_name,
-        "model": model_config.get("model"),
+        "model": edit_model,
+        "user_selected_model": user_selected_model,
         **(metadata or {}),
     }
 
@@ -131,14 +153,14 @@ async def edit_prompt(
             trace_name="prompt-editor-session",
             user_id=user_email,
             session_id=session_id,
-            tags=["chat-edit", model_config.get("model", "unknown_model")],
+            tags=["chat-edit", edit_model],
         ):
             langfuse_client.set_current_trace_io(input=trace_input)
 
             with langfuse_client.start_as_current_observation(
                 as_type="generation",
                 name="chat-edit-turn",
-                model=model_config.get("model"),
+                model=edit_model,
                 model_parameters={
                     "temperature": litellm_kwargs["temperature"],
                     "max_tokens": litellm_kwargs["max_tokens"],
@@ -151,16 +173,54 @@ async def edit_prompt(
                 if not raw:
                     raise ValueError("Empty response from model.")
 
-                parsed = json.loads(raw)
+                try:
+                    parsed = json.loads(raw)
+                except json.JSONDecodeError:
+                    # Usually this means the model's output was truncated
+                    # mid-string by the max_tokens ceiling, so the closing
+                    # brace/quote never arrived. Surface that to the user
+                    # instead of leaking a decoder traceback.
+                    return None, (
+                        "The model's response was truncated or malformed. "
+                        "The edit may be too large for the model's output limit. "
+                        "Try a shorter prompt or switch to a model with a "
+                        "higher output cap."
+                    )
+
                 reply = str(parsed.get("reply", "")).strip()
                 new_content = str(parsed.get("new_content", ""))
                 if not new_content.strip():
                     raise ValueError("Model returned empty new_content.")
 
-                output = {"reply": reply, "new_content": new_content}
-                generation.update(output=output)
+                # Extract token usage so Langfuse shows it for every provider,
+                # including Anthropic/Gemini where Langfuse's auto-tracking
+                # doesn't fire. Mirrors the pattern in
+                # components/langfuse_k8s/litellm/core.py::run_litellm_llm —
+                # chat-edit bypasses that wrapper because it has a different
+                # output contract (structured JSON), so the extraction has to
+                # live here too.
+                usage = getattr(response, "usage", None)
+                usage_details: Optional[Dict[str, int]] = None
+                if usage is not None:
+                    prompt_tokens = getattr(usage, "prompt_tokens", None)
+                    completion_tokens = getattr(usage, "completion_tokens", None)
+                    total_tokens = getattr(usage, "total_tokens", None)
+                    if prompt_tokens is not None and completion_tokens is not None:
+                        p = int(prompt_tokens)
+                        c = int(completion_tokens)
+                        t = int(total_tokens) if total_tokens is not None else p + c
+                        usage_details = {"input": p, "output": c, "total": t}
 
-            langfuse_client.set_current_trace_io(output=output)
+                output = {"reply": reply, "new_content": new_content}
+                if usage_details is not None:
+                    generation.update(output=output, usage_details=usage_details)
+                else:
+                    generation.update(output=output)
+                # Must live inside the observation context — once the `with`
+                # exits there's no active span and Langfuse logs a "No active
+                # span in current context" warning while silently dropping
+                # the trace output.
+                langfuse_client.set_current_trace_io(output=output)
 
         langfuse_client.flush()
         return output, None

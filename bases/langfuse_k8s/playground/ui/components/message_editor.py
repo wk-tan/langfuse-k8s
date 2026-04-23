@@ -62,6 +62,20 @@ class MessageEditorChatPrompt(BaseMessageEditor):
                         label="Role",
                     ).classes("w-32")
 
+                    # Quasar's autogrow only recomputes on user input events;
+                    # when the textarea is freshly mounted with long content
+                    # (notably right after chat-edit rebuilds the row), it
+                    # renders at minimum height until the user types. Pick
+                    # a `rows` value that matches the existing content's
+                    # line count so the initial render is already the right
+                    # size, and keep `autogrow` so it continues to grow as
+                    # the user types. Capped at 20 rows to avoid a massive
+                    # textarea on enormous prompts; autogrow handles the
+                    # rest if needed.
+                    initial_rows = min(
+                        max(msg_data.get("content", "").count("\n") + 1, 3),
+                        20,
+                    )
                     content_input = (
                         ui.textarea(
                             label="Message Content",
@@ -72,7 +86,7 @@ class MessageEditorChatPrompt(BaseMessageEditor):
                         # Debounce in the browser — 300ms after last keystroke.
                         # Stops flooding the websocket during fast typing and
                         # keeps the event loop responsive for heartbeats.
-                        .props('debounce="300" autogrow')
+                        .props(f'debounce="300" autogrow rows="{initial_rows}"')
                     )
 
                     role_select.on_value_change(
