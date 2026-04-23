@@ -526,7 +526,7 @@ class PromptPlayground:
         )
 
         splitter = (
-            ui.splitter(value=70)
+            ui.splitter(value=75)
             .classes("w-full")
             .style("height: calc(100vh - 120px); width: 100%")
         )

@@ -4,9 +4,13 @@ Handles detection and input of template variables in messages.
 """
 
 import re
+import time
 from typing import Callable, Dict, List, Optional
 
 from nicegui import ui
+
+# Pre-compile the placeholder regex so we don't recompile it on every keystroke.
+_PLACEHOLDER_RE = re.compile(r"\{\{([^}]+)\}\}")
 
 
 class VariablesPanel:
@@ -49,29 +53,59 @@ class VariablesPanel:
         """
         Extract variables from message content and update the variables panel.
 
+        Called on every keystroke inside the message editor. The UI is only
+        rebuilt when the *set* of detected variable names actually changes — a
+        plain edit inside the system prompt (no `{{...}}` added or removed)
+        is now zero-DOM-work, which keeps the NiceGUI websocket heartbeat
+        alive for long prompts.
+
         Args:
             messages: List of message dictionaries with 'content' field
         """
+        t_start = time.perf_counter()
+
         # Find all variables in message content
         variables_found = set()
         for msg in messages:
-            if msg.get("content"):
-                pattern = r"\{\{([^}]+)\}\}"
-                vars_found = re.findall(pattern, msg["content"])
-                for var in vars_found:
-                    clean_var = var.strip()
+            content = msg.get("content")
+            if content:
+                for match in _PLACEHOLDER_RE.findall(content):
+                    clean_var = match.strip()
                     # Only include simple variable names (no spaces, expressions)
                     if clean_var and " " not in clean_var:
                         variables_found.add(clean_var)
 
-        # Preserve existing values for variables that still exist
-        new_detected = {}
-        for var in variables_found:
-            new_detected[var] = self.detected_variables.get(var, "")
+        t_scan = time.perf_counter()
 
+        existing = set(self.detected_variables.keys())
+        if variables_found == existing:
+            # Same variable set — skip UI rebuild entirely. Dict values (what
+            # the user typed as input) are already preserved as-is.
+            t_end = time.perf_counter()
+            if (t_end - t_start) > 0.05:
+                print(
+                    f"DEBUG: detect_variables_from_messages (no-op) "
+                    f"scan={int((t_scan - t_start) * 1000)}ms "
+                    f"total={int((t_end - t_start) * 1000)}ms"
+                )
+            return
+
+        # Variable set changed — preserve values for vars that still exist,
+        # drop values for removed ones, empty-default for new ones.
+        new_detected = {
+            var: self.detected_variables.get(var, "") for var in variables_found
+        }
         self.detected_variables = new_detected
         self.rebuild_variables_ui()
         self._notify_change()
+
+        t_end = time.perf_counter()
+        print(
+            f"DEBUG: detect_variables_from_messages (rebuilt) "
+            f"scan={int((t_scan - t_start) * 1000)}ms "
+            f"rebuild={int((t_end - t_scan) * 1000)}ms "
+            f"vars={len(variables_found)}"
+        )
 
     def clear_variables(self):
         """Clear all variables."""
@@ -100,14 +134,18 @@ class VariablesPanel:
                     with ui.row().classes("w-full gap-2 mb-2"):
                         # Variable name display
                         ui.html(f"<code>{{{{ {var_name} }}}}</code>").classes(
-                            "w-42 font-mono text-sm bg-gray-100 p-2 rounded"
+                            "font-mono text-sm bg-gray-100 p-2 rounded whitespace-nowrap"
                         )
 
                         # Variable value input
-                        value_input = ui.input(
-                            value=var_value,
-                            placeholder=f"Value for {var_name}",
-                        ).classes("flex-1")
+                        value_input = (
+                            ui.input(
+                                value=var_value,
+                                placeholder=f"Value for {var_name}",
+                            )
+                            .classes("flex-1")
+                            .props('debounce="300"')
+                        )
 
                         def on_value_change(e, var=var_name):
                             self.update_variable(var, e.value)

@@ -4,6 +4,7 @@ Handles chat message creation, editing, and management.
 """
 
 import re
+import time
 from typing import Callable, Dict, List, Optional
 
 from nicegui import ui
@@ -61,11 +62,18 @@ class MessageEditorChatPrompt(BaseMessageEditor):
                         label="Role",
                     ).classes("w-32")
 
-                    content_input = ui.textarea(
-                        label="Message Content",
-                        placeholder="Example: Compare {{metric1}} and {{metric2}} for {{time_period}}",
-                        value=msg_data["content"],
-                    ).classes("w-full")
+                    content_input = (
+                        ui.textarea(
+                            label="Message Content",
+                            placeholder="Example: Compare {{metric1}} and {{metric2}} for {{time_period}}",
+                            value=msg_data["content"],
+                        )
+                        .classes("w-full")
+                        # Debounce in the browser — 300ms after last keystroke.
+                        # Stops flooding the websocket during fast typing and
+                        # keeps the event loop responsive for heartbeats.
+                        .props('debounce="300" autogrow')
+                    )
 
                     role_select.on_value_change(
                         lambda e, idx=index: self.update_message_role(idx, e.value)
@@ -103,10 +111,19 @@ class MessageEditorChatPrompt(BaseMessageEditor):
             self._notify_change()
 
     def update_message_content(self, index: int, new_content: str):
-        """Update message content."""
+        """Update message content (fires on every keystroke)."""
         if 0 <= index < len(self.messages):
+            t_start = time.perf_counter()
             self.messages[index]["content"] = new_content
             self._notify_change()
+            # Emit a warning if a single keystroke's full handler chain is
+            # taking long enough to jeopardise the NiceGUI websocket heartbeat.
+            elapsed_ms = int((time.perf_counter() - t_start) * 1000)
+            if elapsed_ms > 100:
+                print(
+                    f"DEBUG: update_message_content idx={index} "
+                    f"len={len(new_content)} took={elapsed_ms}ms"
+                )
 
     def add_message(self):
         """Add a new message."""
@@ -210,7 +227,11 @@ class MessageEditor:
                     placeholder="Enter your full prompt here...",
                     value=self.messages[0]["content"],
                 )
-                .props('outlined input-style="min-height:500px" autogrow')
+                # debounce="300" keeps keystroke traffic off the websocket
+                # during fast typing (see chat message textarea for detail).
+                .props(
+                    'outlined input-style="min-height:500px" autogrow debounce="300"'
+                )
                 .style("background-color: white")
                 .classes("w-full")
             )

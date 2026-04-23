@@ -164,7 +164,7 @@ class SchemaPanel:
                     on_change=lambda e, idx=index: self.update_schema_field(
                         idx, "key", e.value
                     ),
-                ).classes("flex-1").props("dense")
+                ).classes("flex-1").props('dense debounce="300"')
 
                 # Data type
                 ui.select(
@@ -198,7 +198,7 @@ class SchemaPanel:
                 on_change=lambda e, idx=index: self.update_schema_field(
                     idx, "description", e.value
                 ),
-            ).classes("w-full mt-2").props("dense")
+            ).classes("w-full mt-2").props('dense debounce="300"')
 
             # Enum values for string type
             if item.get("type") == "string":
@@ -209,7 +209,7 @@ class SchemaPanel:
                         idx, "enum_values", e.value
                     ),
                     placeholder="value1, value2, value3",
-                ).classes("w-full mt-2").props("dense")
+                ).classes("w-full mt-2").props('dense debounce="300"')
 
     def _notify_change(self):
         """Notify parent component of schema changes."""
