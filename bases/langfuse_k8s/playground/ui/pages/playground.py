@@ -27,6 +27,7 @@ from langfuse_k8s.playground.core.services.shared_prompt_utils import (
 from langfuse_k8s.playground.core.utils.common import validate_schema_compatibility
 
 # Import UI components
+from langfuse_k8s.playground.ui.components.chat_editor_panel import ChatEditorPanel
 from langfuse_k8s.playground.ui.components.dataset_panel import DatasetPanel
 from langfuse_k8s.playground.ui.components.message_editor import MessageEditor
 from langfuse_k8s.playground.ui.components.model_settings import ModelSettings
@@ -51,6 +52,16 @@ class PromptPlayground:
         self.dataset_panel = DatasetPanel(
             on_run_tests=self.on_dataset_run_tests,
             get_current_project=self.get_current_project,
+            on_results_change=lambda _results: self._notify_attachments_changed(),
+        )
+        self.chat_editor_panel = ChatEditorPanel(
+            get_target_content=self.message_editor.get_edit_target_content,
+            set_target_content=self.message_editor.set_edit_target_content,
+            get_model_config=self.model_settings.get_config,
+            get_project_name=self.get_current_project,
+            get_session_info=auth_manager.get_session_info_for_langfuse,
+            get_source_prompt_name=lambda: self.current_prompt,
+            get_attachable_outputs=self.get_attachable_outputs,
         )
 
         # Current state
@@ -85,6 +96,7 @@ class PromptPlayground:
             self.variables_panel.clear_variables()
             self.schema_panel.set_schema_items([])
             self.current_prompt = None
+            self.chat_editor_panel.reset()
 
             # Update prompt selector options
             if self.prompt_select and hasattr(self.prompt_select, "options"):
@@ -137,6 +149,58 @@ class PromptPlayground:
     def get_current_project(self) -> Optional[str]:
         """Get the current project name for dataset panel."""
         return global_state.get_current_project()
+
+    def get_attachable_outputs(self) -> List[Dict[str, str]]:
+        """Snapshot live outputs the chat-edit panel can attach as context.
+
+        Pulls from:
+        - The Prompt tab's most recent run (input_display + output_display).
+        - Every dataset result currently in the results panel.
+        """
+        items: List[Dict[str, str]] = []
+
+        # Prompt tab output (if the user has run a prompt in this session).
+        prompt_input = self.input_display.content if self.input_display else ""
+        prompt_output = self.output_display.content if self.output_display else ""
+        if (
+            prompt_input
+            and prompt_output
+            and not prompt_output.startswith(("🔄", 'Click "▶'))
+        ):
+            items.append(
+                {
+                    "id": "prompt-tab",
+                    "label": "Prompt tab — last run",
+                    "input": prompt_input,
+                    "output": prompt_output,
+                }
+            )
+
+        # Dataset results.
+        dataset_results = self.dataset_panel.results_panel.results
+        for i, row in enumerate(dataset_results):
+            input_text = str(row.get("input", ""))
+            output_text = str(row.get("output", ""))
+            if not (input_text or output_text):
+                continue
+            preview = (input_text or output_text).replace("\n", " ")[:50]
+            items.append(
+                {
+                    "id": f"dataset-{i}",
+                    "label": f"Dataset row {i + 1} — {preview}",
+                    "input": input_text,
+                    "output": output_text,
+                }
+            )
+
+        return items
+
+    def _notify_attachments_changed(self):
+        """Tell the chat panel the attachable-outputs list may have changed."""
+        try:
+            self.chat_editor_panel.on_outputs_changed()
+        except Exception as e:
+            print(f"Warning: chat_editor_panel.on_outputs_changed failed: {e}")
 
     async def on_dataset_run_tests(self, selected_row_indices: List[int]):
         """Handle dataset test execution from dataset panel."""
@@ -314,6 +378,7 @@ class PromptPlayground:
             def on_prompt_change(e):
                 """Handle prompt selection change."""
                 self.current_prompt = e.value
+                self.chat_editor_panel.reset()
                 # Get current project dynamically instead of using stale closure variable
                 active_project = global_state.get_current_project()
                 if e.value and active_project:
@@ -438,6 +503,8 @@ class PromptPlayground:
                     self.output_display.content = result
                 ui.notify("Prompt executed successfully!", type="positive")
 
+            self._notify_attachments_changed()
+
         except Exception as e:
             # Dismiss the running notification even on error
             if self._running_notification:
@@ -458,13 +525,22 @@ class PromptPlayground:
             "margin: 0; padding: 16px; font-family: system-ui; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);"
         )
 
-        with (
-            ui.column()
-            .classes("w-full mx-auto gap-4")
-            .style("max-width: 100%; width: 100%")
-        ):
-            # Removed redundant header - using main navigation instead
+        splitter = (
+            ui.splitter(value=70)
+            .classes("w-full")
+            .style("height: calc(100vh - 120px); width: 100%")
+        )
+        with splitter.before:
+            main_column = (
+                ui.column()
+                .classes("w-full mx-auto gap-4 pr-4")
+                .style("max-width: 100%; width: 100%")
+            )
+        with splitter.after:
+            with ui.column().classes("w-full h-full pl-4"):
+                self.chat_editor_panel.build_ui()
 
+        with main_column:
             # Prompt selection only (project is in header)
             self.build_prompt_selector()
 

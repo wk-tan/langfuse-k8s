@@ -274,6 +274,43 @@ class MessageEditor:
                 formatted_messages.append(f"**{msg['role'].capitalize()}**: {content}")
         return "\n\n".join(formatted_messages)
 
+    def get_edit_target_content(self) -> Optional[str]:
+        """Return the content the chat-edit feature should target.
+
+        For text prompts: the single message body.
+        For chat prompts: the first user message's content (users almost
+        always put their prompt there — see CLAUDE context).
+        Returns None if there's nothing editable yet.
+        """
+        if not self.messages:
+            return None
+        if self.prompt_type == "text":
+            return self.messages[0].get("content", "")
+        for msg in self.messages:
+            if msg.get("role") == "user":
+                return msg.get("content", "")
+        return None
+
+    def set_edit_target_content(self, new_content: str) -> bool:
+        """Replace the chat-edit target and refresh the UI.
+
+        Returns True on success, False if no suitable target exists.
+        """
+        if not self.messages:
+            return False
+        if self.prompt_type == "text":
+            self.messages[0]["content"] = new_content
+        else:
+            target_index = next(
+                (i for i, m in enumerate(self.messages) if m.get("role") == "user"),
+                None,
+            )
+            if target_index is None:
+                return False
+            self.messages[target_index]["content"] = new_content
+        self._rebuild_main_ui()
+        return True
+
     def extract_variables(self) -> List[str]:
         variables = set()
         for msg in self.messages:

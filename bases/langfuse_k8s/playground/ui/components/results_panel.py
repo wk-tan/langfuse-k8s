@@ -3,7 +3,7 @@ ResultsPanel component for displaying dataset test results.
 Shows results in an accordion format with modal details view.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import ui
 
@@ -11,12 +11,28 @@ from nicegui import ui
 class ResultsPanel:
     """Component for displaying dataset test results in a user-friendly format."""
 
-    def __init__(self):
-        """Initialize ResultsPanel component."""
+    def __init__(
+        self,
+        on_results_change: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
+    ):
+        """Initialize ResultsPanel component.
+
+        Args:
+            on_results_change: Optional callback fired whenever the results list
+                is mutated (set/add/clear). Receives the full new results list.
+        """
         self.results: List[Dict[str, Any]] = []
         self.results_container: Optional[ui.column] = None
         self.modal_dialog: Optional[ui.dialog] = None
         self._pending_update = False  # Flag to prevent multiple pending updates
+        self._on_results_change = on_results_change
+
+    def _notify_results_change(self):
+        if self._on_results_change:
+            try:
+                self._on_results_change(self.results)
+            except Exception as e:
+                print(f"Warning: on_results_change callback failed: {e}")
 
     def set_results(self, results: List[Dict[str, Any]]):
         """Set the results to display."""
@@ -29,6 +45,7 @@ class ResultsPanel:
             )
             self.results = new_results
             self.rebuild_results_ui()
+            self._notify_results_change()
         else:
             print(
                 f"DEBUG: Results unchanged, skipping UI rebuild ({len(self.results)} items)"
@@ -38,6 +55,7 @@ class ResultsPanel:
         """Add a single result and update the UI incrementally with conservative batching."""
         print(f"DEBUG: Adding single result, total will be {len(self.results) + 1}")
         self.results.append(result)
+        self._notify_results_change()
 
         # Use conservative timer-based batching to prevent rapid UI rebuilds
         if not self._pending_update:
@@ -57,6 +75,7 @@ class ResultsPanel:
             print("DEBUG: Clearing results, rebuilding UI")
             self.results = []
             self.rebuild_results_ui()
+            self._notify_results_change()
         else:
             print("DEBUG: Results already empty, skipping UI rebuild")
 

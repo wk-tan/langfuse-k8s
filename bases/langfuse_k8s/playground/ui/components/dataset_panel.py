@@ -17,6 +17,7 @@ class DatasetPanel:
         self,
         on_run_tests: Optional[Callable[[List[int]], Any]] = None,
         get_current_project: Optional[Callable[[], Optional[str]]] = None,
+        on_results_change: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
     ):
         """
         Initialize DatasetPanel component.
@@ -24,6 +25,8 @@ class DatasetPanel:
         Args:
             on_run_tests: Callback when tests should be run, receives list of selected row indices
             get_current_project: Function to get current project name
+            on_results_change: Optional callback forwarded to the inner
+                ResultsPanel — fires whenever dataset results change.
         """
         # Dataset state
         self.current_dataset_items: List[Dict[str, Any]] = []
@@ -45,7 +48,7 @@ class DatasetPanel:
         self.run_tests_button: Optional[ui.button] = None
 
         # Results panel
-        self.results_panel = ResultsPanel()
+        self.results_panel = ResultsPanel(on_results_change=on_results_change)
 
     def set_dataset_options(self, dataset_options: Dict[str, str]):
         """Update dataset options when project changes."""

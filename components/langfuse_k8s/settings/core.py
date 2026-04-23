@@ -31,6 +31,9 @@ class PromptPlaygroundSettings(Settings):  # to change to Settings
         "gemini-2.5-pro",
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
+        "gemini-2.0-pro-exp",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
     ]
     ANTHROPIC_MODELS: list[str] = [
         "anthropic/claude-opus-4-7",

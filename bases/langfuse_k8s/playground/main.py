@@ -60,26 +60,26 @@ def create_navigation():
     with ui.header().classes(
         "bg-gradient-to-r from-slate-800 to-slate-700 text-white shadow-lg"
     ):
-        with ui.row().classes("w-full justify-between items-center px-6 py-3"):
+        with ui.row().classes("w-full justify-between items-center px-6 py-1"):
             # Left side - hamburger menu + title
-            with ui.row().classes("items-center gap-4"):
+            with ui.row().classes("items-center gap-3"):
                 # Hamburger menu button (only show if authenticated)
                 if auth_manager.is_authenticated():
                     hamburger_btn = (
                         ui.button(icon="menu")
-                        .props("flat round")
+                        .props("flat round dense")
                         .classes(
                             "text-white hover:bg-slate-600 transition-colors hamburger-btn"
                         )
                     )
 
                 # Brand/Logo section
-                with ui.row().classes("items-center gap-3"):
-                    ui.markdown(f"### 🚀 **{APP_NAME}**").classes(
-                        "m-0 text-white font-bold"
+                with ui.row().classes("items-center gap-2"):
+                    ui.label(f"🚀 {APP_NAME}").classes(
+                        "text-white font-bold text-base leading-none"
                     )
                     ui.label(f"v{app_settings.VERSION}").classes(
-                        "text-xs bg-blue-500 text-white px-2 py-1 rounded-full font-semibold"
+                        "text-xs bg-blue-500 text-white px-2 py-0.5 rounded-full font-semibold leading-none"
                     )
 
             # Right side - project selector (only show if authenticated and on relevant pages)
@@ -401,7 +401,7 @@ def _add_global_styles() -> None:
 
     /* Page content with proper spacing */
     .nicegui-content {
-        padding-top: 80px !important; /* Account for header */
+        padding-top: 56px !important; /* Account for header */
         transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
     }
 
