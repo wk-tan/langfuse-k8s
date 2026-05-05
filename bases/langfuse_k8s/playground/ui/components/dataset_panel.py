@@ -541,8 +541,9 @@ class DatasetPanel:
             "Running dataset tests...", type="ongoing", timeout=None
         )
         print(f"DEBUG: Running notification created: {self._running_notification}")
-        # Use timer to delay execution slightly so notification shows first
-        ui.timer(0.1, lambda: self._run_tests_async(), once=True)
+        # Use ui.timer (not asyncio.create_task) so the awaited handler
+        # inherits NiceGUI's slot stack — ui.notify inside needs it.
+        ui.timer(0.0, self._run_tests_async, once=True)
 
     async def _run_tests_async(self):
         if self.on_run_tests:

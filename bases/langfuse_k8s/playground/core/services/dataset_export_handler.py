@@ -8,6 +8,8 @@ Handles final dataset generation and export including:
 - Conflict resolution dialogs
 """
 
+import asyncio
+
 from langfuse_k8s.playground.core.services.dataset_generator_service import (
     dataset_generator_service,
 )
@@ -136,11 +138,13 @@ class DatasetExportHandler:
             timeout=None,
         )
 
-        # Use timer to trigger execution without blocking UI
-        ui.timer(0.1, lambda: self._execute_generation_async(), once=True)
+        # ui.timer awaits async callbacks AND sets up the NiceGUI slot
+        # stack so ui.notify inside the handler works. asyncio.to_thread
+        # below offloads the blocking N×create_dataset_item HTTP loop.
+        ui.timer(0.0, self._execute_generation_async, once=True)
 
-    def _execute_generation_async(self):
-        """Execute the actual dataset generation (deferred to allow UI update)."""
+    async def _execute_generation_async(self):
+        """Execute the actual dataset generation off the event loop."""
         try:
             # Ensure we have a valid project
             if not self.wizard.selected_project:
@@ -156,7 +160,8 @@ class DatasetExportHandler:
             final_dataset_data = self.prepare_final_dataset_data()
 
             # Use the enriched dataset data
-            result = dataset_generator_service.generate_new_dataset(
+            result = await asyncio.to_thread(
+                dataset_generator_service.generate_new_dataset,
                 self.wizard.selected_project,
                 self.wizard.new_dataset_name,
                 self.wizard.new_dataset_description,
@@ -237,11 +242,13 @@ class DatasetExportHandler:
             timeout=None,
         )
 
-        # Use timer to trigger execution without blocking UI
-        ui.timer(0.1, lambda: self._execute_replacement_async(), once=True)
+        # ui.timer awaits async callbacks AND sets up the NiceGUI slot
+        # stack so ui.notify inside the handler works. asyncio.to_thread
+        # below offloads the blocking N×create_dataset_item HTTP loop.
+        ui.timer(0.0, self._execute_replacement_async, once=True)
 
-    def _execute_replacement_async(self):
-        """Execute the actual dataset replacement (deferred to allow UI update)."""
+    async def _execute_replacement_async(self):
+        """Execute the actual dataset replacement off the event loop."""
         try:
             # Ensure we have a valid project
             if not self.wizard.selected_project:
@@ -257,7 +264,8 @@ class DatasetExportHandler:
             final_dataset_data = self.prepare_final_dataset_data()
 
             # Generate dataset (create_dataset_item with id will automatically update/replace)
-            result = dataset_generator_service.generate_new_dataset(
+            result = await asyncio.to_thread(
+                dataset_generator_service.generate_new_dataset,
                 self.wizard.selected_project,
                 self.wizard.new_dataset_name,
                 self.wizard.new_dataset_description,

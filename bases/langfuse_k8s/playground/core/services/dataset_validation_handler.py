@@ -7,6 +7,8 @@ Handles validation logic including:
 - Managing validation state
 """
 
+import asyncio
+
 from langfuse_k8s.playground.core.services.dataset_generator_service import (
     dataset_generator_service,
 )
@@ -63,20 +65,22 @@ class DatasetValidationHandler:
                 "Running validation check...", type="ongoing", timeout=None
             )
 
-        # Use async execution to prevent blocking the UI
-        ui.timer(0.1, lambda: self._execute_validation_async(), once=True)
+        # Use ui.timer (not asyncio.create_task) so the callback inherits
+        # the NiceGUI slot stack — ui.notify/ui.notification inside the
+        # handler need that context. Async callback + asyncio.to_thread
+        # below keeps the event loop responsive without blocking heartbeats.
+        ui.timer(0.0, self._execute_validation_async, once=True)
 
-    def _execute_validation_async(self):
-        """Execute validation without blocking the UI (using timer delay)."""
+    async def _execute_validation_async(self):
+        """Execute validation without blocking the asyncio event loop."""
         try:
-            self.wizard.validation_results = (
-                dataset_generator_service.validate_prompt_completeness(
-                    self.wizard.selected_project,
-                    self.wizard.selected_prompts,
-                    self.wizard.selected_dataset,
-                    self.wizard.selected_prompt_versions,
-                    self.wizard.selected_dataset_runs,
-                )
+            self.wizard.validation_results = await asyncio.to_thread(
+                dataset_generator_service.validate_prompt_completeness,
+                self.wizard.selected_project,
+                self.wizard.selected_prompts,
+                self.wizard.selected_dataset,
+                self.wizard.selected_prompt_versions,
+                self.wizard.selected_dataset_runs,
             )
 
             # Dismiss the running notification

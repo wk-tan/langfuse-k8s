@@ -12,8 +12,8 @@ from typing import Any, Dict, List, Set
 
 import pandas as pd
 from langfuse_k8s.langfuse.core import (
-    bulk_fetch_traces_by_run_names,
     check_dataset_items_in_traces,
+    check_dataset_items_via_run_items,
     create_dataset_item,
     create_or_update_dataset,
     get_dataset,
@@ -118,42 +118,34 @@ class DatasetGeneratorService:
             item_count = len(dataset_items)
             dataset_item_ids = [item.id for item in dataset_items]
 
-            # Try to get cached traces first
             run_names = list(selected_dataset_runs.values())
 
+            # Reuse trace cache if a prior step (e.g. output collection) populated
+            # it — avoids any HTTP at all in that case.
             traces_by_run = trace_cache_service.get_cached_traces(
                 project_name, dataset_name, run_names, user_id="default"
             )
-
-            if traces_by_run is None:
-                # Cache miss - bulk fetch all traces (MASSIVE API call reduction!)
-                print(
-                    f"🚀 Bulk fetching traces for {len(run_names)} runs instead of {len(run_names) * item_count} individual calls..."
-                )
-
-                traces_by_run = bulk_fetch_traces_by_run_names(
-                    langfuse_client, run_names
-                )
-
-                # Cache the results for future use
-                trace_cache_service.cache_traces(
-                    project_name,
-                    dataset_name,
-                    run_names,
-                    traces_by_run,
-                    user_id="default",
-                )
-
-            # Cleanup expired cache files periodically
             trace_cache_service.cleanup_expired_cache(user_id="default")
 
-            # Check completeness using pre-fetched data (no more API calls!)
-            print(
-                f"✅ Checking completeness for {item_count} items using cached trace data..."
-            )
-            completion_status = check_dataset_items_in_traces(
-                traces_by_run, dataset_item_ids
-            )
+            if traces_by_run is not None:
+                print(
+                    f"✅ Using cached traces to check completeness for {item_count} items..."
+                )
+                completion_status = check_dataset_items_in_traces(
+                    traces_by_run, dataset_item_ids
+                )
+            else:
+                # Fast path: one `datasets.get_run` call per run (returns
+                # dataset_run_items already mapped) instead of paged
+                # `trace.list` per run. Was the validation hang root-cause —
+                # see fix/dataset-validation-blocking-event-loop.
+                print(
+                    f"🚀 Checking completeness via {len(run_names)} datasets.get_run call(s) "
+                    f"(no trace paging) for {item_count} items..."
+                )
+                completion_status = check_dataset_items_via_run_items(
+                    langfuse_client, dataset_name, run_names, dataset_item_ids
+                )
 
             validation_results = {}
             overall_complete = True
@@ -262,73 +254,52 @@ class DatasetGeneratorService:
 
             dataset_items = dataset_info["items"]
 
-            # Reuse cached traces from validation step to avoid redundant API calls!
-            run_names = list(selected_dataset_runs.values())
-
-            traces_by_run = trace_cache_service.get_cached_traces(
-                project_name, dataset_name, run_names, user_id="default"
-            )
-
-            if traces_by_run is None:
-                # Cache miss - bulk fetch all traces (should be rare if validation just ran)
-                print(
-                    f"⚠️ Cache miss during cross-join - bulk fetching {len(run_names)} runs..."
-                )
-                traces_by_run = bulk_fetch_traces_by_run_names(
-                    langfuse_client, run_names
-                )
-                # Cache for future use
-                trace_cache_service.cache_traces(
-                    project_name,
-                    dataset_name,
-                    run_names,
-                    traces_by_run,
-                    user_id="default",
-                )
-
+            # Build (prompt, run, item_id, trace_id) records via datasets.get_run.
+            # OpenTelemetry-emitted traces in this workspace don't carry
+            # `metadata.dataset_item_id`, so we can't pivot from trace.list
+            # alone — we have to ask the run object for its dataset_run_items
+            # which already map item_id -> trace_id.
             print(
-                f"🚀 Using pandas pivot for fast cross-join on {len(dataset_items)} items..."
+                f"🚀 Resolving dataset_run_items for {len(selected_dataset_runs)} runs..."
             )
-
-            # STEP 1: Flatten all traces into records for DataFrame
             trace_records = []
-
-            for run_name, traces in traces_by_run.items():
-                # Find which prompt this run belongs to
-                prompt_name = None
-                for p_name, r_name in selected_dataset_runs.items():
-                    if r_name == run_name and p_name in selected_prompts:
-                        prompt_name = p_name
-                        break
-
-                if not prompt_name:
+            for prompt_name, run_name in selected_dataset_runs.items():
+                if prompt_name not in selected_prompts:
+                    continue
+                variable_name = variable_mappings.get(prompt_name, prompt_name)
+                try:
+                    run = langfuse_client.api.datasets.get_run(
+                        dataset_name=dataset_name, run_name=run_name
+                    )
+                except Exception as e:
+                    print(f"  ⚠️ get_run failed for '{run_name}': {e}")
                     continue
 
-                variable_name = variable_mappings.get(prompt_name, prompt_name)
-
-                for trace in traces:
-                    # Handle both live trace objects and cached serialized data
-                    if isinstance(trace, dict):
-                        trace_metadata = trace.get("metadata", {})
-                        item_id = trace_metadata.get("dataset_item_id")
-                        output = trace.get("output", "")
-                    else:
-                        trace_metadata = getattr(trace, "metadata", {})
-                        item_id = (
-                            trace_metadata.get("dataset_item_id")
-                            if trace_metadata
-                            else None
+                run_items = getattr(run, "dataset_run_items", None) or []
+                print(
+                    f"  Run '{run_name}' -> column '{variable_name}': "
+                    f"{len(run_items)} item->trace links"
+                )
+                for ri in run_items:
+                    item_id = getattr(ri, "dataset_item_id", None)
+                    trace_id = getattr(ri, "trace_id", None)
+                    if not item_id or not trace_id:
+                        continue
+                    try:
+                        trace = langfuse_client.api.trace.get(trace_id)
+                    except Exception as e:
+                        print(
+                            f"    ⚠️ trace.get({trace_id}) failed for item {item_id}: {e}"
                         )
-                        output = getattr(trace, "output", "")
-
-                    if item_id:
-                        trace_records.append(
-                            {
-                                "item_id": item_id,
-                                "variable_name": variable_name,
-                                "output": str(output),
-                            }
-                        )
+                        continue
+                    output = getattr(trace, "output", "")
+                    trace_records.append(
+                        {
+                            "item_id": item_id,
+                            "variable_name": variable_name,
+                            "output": output if output is not None else "",
+                        }
+                    )
 
             if not trace_records:
                 # No traces found - return empty dataset items

@@ -19,7 +19,12 @@ spec:
         run.googleapis.com/cpu-throttling: "false"
         run.googleapis.com/startup-cpu-boost: "true"
     spec:
-      timeoutSeconds: 120
+      # Cloud Run terminates any connection (including NiceGUI websockets)
+      # after timeoutSeconds. The default of 120s caused users to see the
+      # page "refresh itself" every 2 minutes mid-session. 3600s is the
+      # max Cloud Run permits for HTTP/1 services and matches NiceGUI-on-
+      # Cloud-Run guidance.
+      timeoutSeconds: 3600
       containers:
       - name: prompt-playground
         image: IMAGE_URL

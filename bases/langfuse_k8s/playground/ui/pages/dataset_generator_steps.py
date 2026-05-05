@@ -4,6 +4,8 @@ Step classes for the Dataset Generator wizard.
 Each step is responsible for its own UI creation and validation logic.
 """
 
+import asyncio
+
 from langfuse_k8s.playground.core.services.dataset_generator_service import (
     dataset_generator_service,
 )
@@ -354,14 +356,15 @@ class DatasetGenerationStep(BaseStep):
             timeout=None,
         )
 
-        # Use timer to trigger execution without blocking UI
-        ui.timer(0.5, lambda: self._execute_preview_generation(), once=True)
+        # ui.timer awaits async callbacks AND sets up the NiceGUI slot
+        # stack so ui.notify inside the handler works. asyncio.to_thread
+        # below offloads the blocking I/O (paginated trace.list etc.).
+        ui.timer(0.0, self._execute_preview_generation, once=True)
 
-    def _execute_preview_generation(self):
-        """Execute the actual preview generation (deferred to allow UI update)."""
+    async def _execute_preview_generation(self):
+        """Execute the actual preview generation off the event loop."""
         try:
-            # Perform the generation
-            self.wizard.generate_preview_data()
+            await asyncio.to_thread(self.wizard.generate_preview_data)
 
             # Dismiss notification
             if self.wizard._generation_notification:
@@ -447,6 +450,24 @@ class DatasetGenerationStep(BaseStep):
 
             # Create checkboxes for each available variable
             self.wizard.original_variable_checkboxes = {}
+
+            def set_all(selected: bool):
+                if selected:
+                    self.wizard.selected_original_variables = set(
+                        self.wizard.available_original_variables
+                    )
+                else:
+                    self.wizard.selected_original_variables = set()
+                for cb in self.wizard.original_variable_checkboxes.values():
+                    cb.value = selected
+
+            with ui.row().classes("items-center gap-2 mb-2"):
+                ui.button("Select All", on_click=lambda: set_all(True)).props(
+                    "flat dense"
+                ).classes("bg-blue-500 hover:bg-blue-600 text-white rounded")
+                ui.button("Clear All", on_click=lambda: set_all(False)).props(
+                    "flat dense"
+                ).classes("bg-gray-400 hover:bg-gray-500 text-white rounded")
 
             for variable in sorted(self.wizard.available_original_variables):
                 with ui.row().classes("items-center gap-2"):

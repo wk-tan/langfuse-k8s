@@ -257,6 +257,54 @@ def bulk_fetch_traces_by_run_names(
     return traces_by_run
 
 
+def check_dataset_items_via_run_items(
+    langfuse_client,
+    dataset_name: str,
+    run_names: List[str],
+    dataset_item_ids: List[str],
+) -> Dict[str, Dict[str, bool]]:
+    """
+    Completeness check using `datasets.get_run` instead of paged `trace.list`.
+
+    Each `datasets.get_run` call returns the run's `dataset_run_items` already
+    mapped (dataset_item_id, trace_id), so one HTTP call per run is enough —
+    no per-page paging, no trace body fetching.
+
+    Args:
+        langfuse_client: Langfuse client instance
+        dataset_name: Source dataset name
+        run_names: Run names to check
+        dataset_item_ids: Item ids to check coverage for
+
+    Returns:
+        {run_name: {item_id: True/False, ...}, ...}
+    """
+    completion_status: Dict[str, Dict[str, bool]] = {}
+    item_id_set = set(dataset_item_ids)
+
+    for run_name in run_names:
+        traced_item_ids: set[str] = set()
+        try:
+            run = langfuse_client.api.datasets.get_run(
+                dataset_name=dataset_name, run_name=run_name
+            )
+            for it in getattr(run, "dataset_run_items", None) or []:
+                item_id = getattr(it, "dataset_item_id", None)
+                if item_id and item_id in item_id_set:
+                    traced_item_ids.add(item_id)
+        except Exception as e:
+            print(f"Error fetching run '{run_name}' for completeness check: {e}")
+
+        completion_status[run_name] = {
+            item_id: item_id in traced_item_ids for item_id in dataset_item_ids
+        }
+        print(
+            f"Run '{run_name}': {len(traced_item_ids)}/{len(dataset_item_ids)} items have traces"
+        )
+
+    return completion_status
+
+
 def check_dataset_items_in_traces(
     traces_by_run: Dict[str, List], dataset_item_ids: List[str]
 ) -> Dict[str, Dict[str, bool]]:

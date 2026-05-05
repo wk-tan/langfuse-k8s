@@ -433,8 +433,11 @@ class PromptPlayground:
             "Running prompt...", type="ongoing", timeout=None
         )
 
-        # Use async execution to prevent blocking the UI
-        ui.timer(0.1, lambda: self._execute_prompt_async(), once=True)
+        # ui.timer awaits async callbacks AND sets up the NiceGUI slot
+        # stack so ui.notify inside the handler works. The await inside
+        # uses prompt_service.run_prompt's own async I/O, so the event
+        # loop stays responsive.
+        ui.timer(0.0, self._execute_prompt_async, once=True)
 
     async def _execute_prompt_async(self):
         """Async wrapper to execute prompt without blocking the UI."""
