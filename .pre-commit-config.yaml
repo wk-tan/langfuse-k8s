@@ -26,3 +26,13 @@ repos:
         language: system
         always_run: true
         types: [python]
+
+  - repo: local
+    hooks:
+      - id: actionlint
+        name: actionlint
+        entry: "uv run actionlint"
+        pass_filenames: false
+        language: system
+        always_run: false
+        files: '\.github/workflows/.*\.ya?ml$'
