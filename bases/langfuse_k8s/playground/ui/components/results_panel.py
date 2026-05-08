@@ -87,16 +87,15 @@ class ResultsPanel:
 
     def _get_status_icon(self, result: Dict[str, Any]) -> str:
         """Get status icon based on result."""
-        # Check if there was an error in the output
-        output = result.get("output", "")
+        output = result.get("output") or ""
         if "Error" in output or "error" in output or "failed" in output.lower():
             return "❌"
         return "✅"
 
     def _create_result_accordion(self, index: int, result: Dict[str, Any]):
         """Create an accordion for a single result."""
-        input_text = result.get("input", "")
-        output_text = result.get("output", "")
+        input_text = result.get("input") or ""
+        output_text = result.get("output") or ""
         status_icon = self._get_status_icon(result)
 
         # Create preview text for accordion header

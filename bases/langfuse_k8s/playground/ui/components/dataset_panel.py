@@ -467,20 +467,19 @@ class DatasetPanel:
             if select_widget.value is not None:
                 self.custom_column_order[col] = select_widget.value
 
-        # Rebuild table with new ordering
-        self.rebuild_dataset_table()
-        dialog.close()
         ui.notify(
             f"Column ordering applied! {len(self.custom_column_order)} columns prioritized.",
             type="positive",
         )
+        dialog.close()
+        self.rebuild_dataset_table()
 
     def _reset_column_order(self, dialog):
         """Reset to default column ordering."""
         self.custom_column_order = {}
-        self.rebuild_dataset_table()
-        dialog.close()
         ui.notify("Column ordering reset to default.", type="positive")
+        dialog.close()
+        self.rebuild_dataset_table()
 
     def get_selected_items(self) -> List[Dict[str, Any]]:
         """Get the currently selected dataset items."""
