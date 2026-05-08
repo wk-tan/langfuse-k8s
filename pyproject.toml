@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "de-langfuse-k8s"
-version = "2.4.0"
+version = "2.4.1"
 description = "A LLM engineering platform, namely Langfuse, with its additional components on Google Kubernetes Engine."
 authors = [{ name = "Data Engineering Team", email = "de-team@pulsifi.me" }]
 requires-python = ">=3.11,<3.12"
