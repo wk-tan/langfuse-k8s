@@ -136,6 +136,17 @@ config:
               auth:
                 existingSecret: langfuse-secrets
                 existingSecretPasswordKey: langfuse_redis_password
+              architecture: standalone
+              primary:
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 512Mi
+                  limits:
+                    memory: 1Gi
+                # Langfuse requires noeviction so BullMQ job state is never dropped.
+                extraFlags:
+                  - "--maxmemory-policy noeviction"
             clickhouse:
               auth:
                 existingSecret: langfuse-secrets
