@@ -98,7 +98,7 @@ config:
                 format: json
               web:
                 image:
-                  tag: 3.114.0
+                  tag: 3.174.1
                 service:
                   enabled: true
                   type: NodePort
@@ -106,7 +106,7 @@ config:
                   targetPort: 3000
               worker:
                 image:
-                  tag: 3.114.0
+                  tag: 3.174.1
               additionalEnv:
                 - name: "AUTH_GOOGLE_CLIENT_ID"
                   value: ""
