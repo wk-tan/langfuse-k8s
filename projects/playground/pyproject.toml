@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "prompt-playground"
-version = "2.4.2"
+version = "2.5.0"
 description = ""
 authors = [{ name = "Data Engineering Team", email = "de-team@pulsifi.me" }]
 requires-python = ">=3.11,<3.12"
